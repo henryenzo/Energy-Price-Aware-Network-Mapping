@@ -13,7 +13,7 @@
 """
 
 from optim_relaxed import json_parser
-from data_engine import fetch_energy_prices
+from data_engine import fetch_energy_prices, fetch_energy_prices_for_days, resample_days_to_grid
 from cost_vs_load import generate_nobel_eu_entry, append_entry_to_json, compute_rho
 import matplotlib
 matplotlib.use("macosx")    # native backend on my machine
@@ -46,15 +46,15 @@ PRICES_CSV = "energy_prices_batch.csv"  # named differently from my other CSVs, 
 FETCH_START = pd.Timestamp("2026-07-08", tz="UTC")  # only used if the CSV doesn't exist yet
 FETCH_END = pd.Timestamp("2026-07-29", tz="UTC")
 
-W_LIST = [1, 3, 5, 7, 9]  # dynamic models to compare to the static one (W=0 is always run as the baseline)
+W_LIST = [1, 5, 9]  # dynamic models to compare to the static one (W=0 is always run as the baseline)
 TIME_STRIDE = 2  # 2 * 15 minutes = 1 time slot per half hour
 
 BASELINE_N = 24 # baseline duration, in time slots
 BASELINE_DATE = None  # if None then it'll be the middle date of the CSV, so the batch doesn't depend on the span I fetched
-BASELINE_HOUR = 0  # midnight UTC
+BASELINE_HOUR = 6  # midnight UTC
 BASELINE_RHO = 0.11  # baseline load factor : same fill as nobel-eu-1SFC (16 cores demanded / 140 available = 11.4%)
 
-DURATIONS = [12, 24, 36, 48]  # duration axis, in time slots
+DURATIONS = [24]  # duration axis, in time slots
 DATE_STEP_DAYS = 3  # date axis : one scenario every DATE_STEP_DAYS days of the CSV
 START_HOURS = [0, 6, 12, 18]  # starting hour axis, Zulu time
 RHO_LIST = [0.11, 0.25, 0.50, 0.75]  # load factor axis. Setting it to [BASELINE_RHO] makes it run only the baseline rho in case that's a bad idea to use it
@@ -74,7 +74,17 @@ PLOTS_DIR = OUTPUT_DIR / "plots"
 RESULTS_DIR = OUTPUT_DIR / "results"
 GRAPHS_DIR_NAME = "simulations_bat/graphs"  # relative to the model file, as expected by NetworkMapping
 
-TIME_LIMIT = 120 # s
+TIME_LIMIT = 300 # s
+
+# "sparse" mode : a whole year sampled day by day instead of one continuous span
+SPARSE_RAW_PRICES_CSV = "energy_prices_batch_sparse_raw.csv"   # the raw ENTSO-E download : hourly until 2025-10-01, 15 min after, so NOT usable as is
+SPARSE_PRICES_CSV = "energy_prices_batch_sparse.csv"           # the same data put back on a regular grid, this is the one the batch actually reads
+SPARSE_RESOLUTION = "15min"    # target grid. The market time unit changed mid-2025 so the download has to be normalised, see resample_days_to_grid
+SPARSE_FETCH_START = pd.Timestamp("2025-01-01", tz="UTC")   # first day a scenario may start on
+SPARSE_FETCH_END = pd.Timestamp("2025-12-31", tz="UTC")     # last one
+SPARSE_DAY_STEP = 9          # one selected day every SPARSE_DAY_STEP days -> 41 days over 2025 with a step of 9
+SPARSE_DAYS_PER_CHUNK = 2    # the selected day and the one after, so a lifecycle can last up to 24h. I might try 3 days if I have time
+SPARSE_BATCH_NAME = "nobel-eu-2025"
 
 def add_hyperparams_caption(fig, W_list, entries, stride = TIME_STRIDE):
     """ 
@@ -186,6 +196,52 @@ def price_dispersion(df, model, N, W, offset, stride = TIME_STRIDE):
     return float((window.max(axis=1) - window.min(axis=1)).mean())
 
 
+def oracle_regret(df, model, N, offset, stride = TIME_STRIDE, relative = True):
+    """
+        The opportunity the prices themselves offer over the lifecycle, i.e. how much a placement that follows the
+        cheapest country at every step saves over the best FIXED country -- prices only, no capacity, no delay, no
+        migration cost. It is the very quantity the gain measures, computed on a toy model with a single VNF and no
+        constraint, so it is the natural scalar projection of the 19-dimensional price process onto the question asked.\n
+        Contrary to price_dispersion, it is not fooled by a country that is cheap all day long : a huge spread with a
+        constant argmin gives a regret of 0, and rightly so, since the static model just sits there and never needs to move.\n
+        It does not depend on W : the lifecycle is N slots, the W extra slots are only read to anticipate.
+
+        Arguments:\n
+        - df, model, N, offset, stride : same as price_dispersion
+        - relative : if True the regret is normalised (in %), if False it is returned in EUR/MWh per time slot
+
+        Returns: float\n
+        The normalisation is NOT the best fixed country : about 3.5% of the 2025 day-ahead prices are negative, so
+        min_c sum_t p_ct crosses zero on a few days and the ratio blows up (I measured a 170% spike and 6 undefined days).
+        It is the price of a neutral placement spread evenly over every country, which never came close to zero over 2025
+        and, as it happens, is also closer to what the static model really does -- it spreads the VNFs over several countries
+        rather than piling them into the cheapest one. So this is an opportunity indicator, not a strict upper bound of the gain.
+    """
+    countries = list(set(model["node_country"].values()))
+    window = df[countries].iloc[offset : offset + N * stride : stride]
+    best_fixed = float(window.sum(axis=0).min())     # min_c sum_t p_ct : stay in the cheapest country of the whole window
+    best_dynamic = float(window.min(axis=1).sum())   # sum_t min_c p_ct : follow the cheapest country at every step
+    regret = best_fixed - best_dynamic               # >= 0 by construction
+    if not relative:
+        return regret / len(window)
+    reference = float(window.mean(axis=1).sum())
+    return 100 * regret / reference if reference > 0 else float("nan")
+
+
+def oracle_regret_of(entry, df = None, stride = TIME_STRIDE):
+    """
+        oracle_regret of one result entry, read from it when it is there and recomputed from the price CSV otherwise,
+        so the figures can show it on batches that were run before the metric existed, without rerunning any optimization.
+    """
+    if entry.get("oracle_regret") is not None:
+        return entry["oracle_regret"]
+    df = PRICES_DF if df is None else df
+    if df is None:
+        return float("nan")
+    model = json_parser(entry["model_name"], entry.get("model_file", MODEL_FILE))
+    return oracle_regret(df, model, entry["N"], entry["offset"], stride)
+
+
 def build_case_list(df, durations = DURATIONS, start_hours = START_HOURS, date_step_days = DATE_STEP_DAYS, rho_list = None, models = None, baseline_N = BASELINE_N, baseline_date = BASELINE_DATE, baseline_hour = BASELINE_HOUR, baseline_rho = BASELINE_RHO):
     """
         builds the scenario list, one axis at a time around a baseline case (the baseline itself belongs to all four axes, so it's only optimized once) \n
@@ -217,6 +273,136 @@ def build_case_list(df, durations = DURATIONS, start_hours = START_HOURS, date_s
         add_case("duration", N, str(N), N, baseline_date, baseline_hour)
     for date in dates[::date_step_days]:
         add_case("date", pd.Timestamp(date), date.strftime("%m-%d"), baseline_N, date, baseline_hour)
+    for hour in start_hours:
+        add_case("hour", hour, f"{hour:02d}h", baseline_N, baseline_date, hour)
+    for rho_target in rho_list:  # this axis changes the model itself, not the time window
+        model = models[rho_target]
+        add_case("rho", model["rho"], f"{model['rho']:.0%}", baseline_N, baseline_date, baseline_hour, model_name=model["model_name"])
+
+    return cases
+
+
+# sparse mode (selected days) twins of the four functions above
+
+def regular_days(start = SPARSE_FETCH_START, end = SPARSE_FETCH_END, step_days = SPARSE_DAY_STEP):
+    """
+        the days a scenario may start on : uniformly spread between start and end with a constant step, as simple as that
+
+        Returns: list[datetime.date]
+    """
+    return [timestamp.date() for timestamp in pd.date_range(start, end, freq=f"{step_days}D")]
+
+
+def ensure_prices_csv_sparse(prices_csv = SPARSE_PRICES_CSV, raw_prices_csv = SPARSE_RAW_PRICES_CSV, model_name = SOURCE_MODEL, days = None, days_per_chunk = SPARSE_DAYS_PER_CHUNK, resolution = SPARSE_RESOLUTION):
+    """
+        sparse twin of ensure_prices_csv : fetches only the selected days (and their lendemain) from ENTSO-E into
+        raw_prices_csv, puts every chunk back on a regular grid (see resample_days_to_grid : the day-ahead market time
+        unit went from 60 min to 15 min on 2025-10-01, so a raw year of prices is not on a single time grid) and writes
+        that normalised version to prices_csv, which is the one every scenario then reads.
+        Resumable : the chunks already in the raw CSV are not fetched again.
+
+        Returns: (df, days) -- the normalised dataframe and the list of days actually usable as starting days in it
+    """
+    global PRICES_DF
+    days = regular_days() if days is None else days
+    model = json_parser(model_name)
+    country_list = list(set(model["node_country"].values()))
+
+    print_out(f"{len(days)} selected days, from {days[0]} to {days[-1]}, {days_per_chunk} days fetched around each of them")
+    raw = fetch_energy_prices_for_days(days, country_list=country_list, csv_file_name=raw_prices_csv, days_per_chunk=days_per_chunk)
+    resolutions = sorted(set(pd.Series(raw.index).diff().dropna()))
+    print_out(f"raw download : {len(raw)} rows, time steps found in it : {[str(step) for step in resolutions if step <= pd.Timedelta(hours=1)]}")
+
+    df = resample_days_to_grid(raw, days, resolution=resolution, days_per_chunk=days_per_chunk)
+    df.to_csv(Path("data") / prices_csv, sep=",", decimal=".", encoding="utf-8-sig")
+
+    available = set(df.index.date)
+    days = [day for day in days if day in available]   # a day whose ENTSO-E query failed or came back incomplete must not become a scenario
+    print_out(f"{len(df)} rows on a regular {resolution} grid over {len(available)} days ({len(days)} usable starting days) and {len(df.columns)} zones, written in 'data/{prices_csv}'")
+    PRICES_DF = df
+    return df, days
+
+
+def csv_resolution(df):
+    """ native time step of the price CSV (15 min for most zones), read from the index rather than hardcoded """
+    return pd.Series(df.index).diff().mode()[0]
+
+
+def offset_from_datetime_sparse(df, date, start_hour = BASELINE_HOUR):
+    """
+        sparse twin of offset_from_datetime : same searchsorted, but the result is checked against the timestamp it lands on.
+        On a sparse index searchsorted silently returns the next existing row when the requested one is missing, which would
+        run the scenario on a completely different day without saying anything -- hence the assert.
+    """
+    timestamp = pd.Timestamp(f"{date} {start_hour:02d}:00", tz="UTC")
+    offset = int(df.index.searchsorted(timestamp))
+    assert offset < len(df), f"{timestamp} is out of the range covered by the price CSV"
+    assert df.index[offset] == timestamp, f"{timestamp} is not in the sparse price CSV (nearest row is {df.index[offset]}), that day was probably not fetched"
+    return offset
+
+
+def case_fits_sparse(df, N, W, offset, stride = TIME_STRIDE):
+    """
+        sparse twin of case_fits : the N+W time slots must not only exist as rows, they must also be *contiguous in time*,
+        otherwise the window would silently jump over a hole of the CSV and mix two days months apart.
+    """
+    last = offset + (N + max(W, 1)) * stride - 1
+    if last >= len(df):
+        return False
+    return df.index[last] - df.index[offset] == (last - offset) * csv_resolution(df)
+
+
+def baseline_fits(df, day, durations = DURATIONS, start_hours = START_HOURS, baseline_N = BASELINE_N, baseline_hour = BASELINE_HOUR):
+    """
+        tells whether a given day can host the baseline scenario of every axis, i.e. whether the longest duration
+        and the latest starting hour still find enough contiguous rows after it. The baseline day is shared by the
+        four axes, so if it doesn't fit, the duration / hour / rho axes come out completely empty.
+    """
+    hours = sorted(set(list(start_hours) + [baseline_hour]))
+    N_max = max(list(durations) + [baseline_N])
+    try:
+        return all(case_fits_sparse(df, N_max, max(W_LIST), offset_from_datetime_sparse(df, day, hour)) for hour in hours)
+    except AssertionError:   # that day is simply not in the CSV
+        return False
+
+
+def build_case_list_sparse(df, days = None, durations = DURATIONS, start_hours = START_HOURS, rho_list = None, models = None, baseline_N = BASELINE_N, baseline_date = BASELINE_DATE, baseline_hour = BASELINE_HOUR, baseline_rho = BASELINE_RHO):
+    """
+        sparse twin of build_case_list : the date axis walks the selected days instead of slicing a continuous CSV
+        every date_step_days, and the fit of each scenario is checked with case_fits_sparse. Everything else is identical.
+
+        Returns: cases = [{"case_id":..., "axis":..., "value":..., "label":..., "N":..., "date":..., "hour":..., "offset":..., "model_name":...}, ...]
+    """
+    if rho_list is None:
+        rho_list = RHO_LIST
+    if models is None:
+        models = ensure_load_models(rho_list)
+    assert baseline_rho in models, f"BASELINE_RHO={baseline_rho} must belong to RHO_LIST={rho_list}"
+    baseline_model = models[baseline_rho]["model_name"]
+
+    days = regular_days() if days is None else days
+    if baseline_date is None:
+        # the baseline day is shared by the four axes, so a day that doesn't fit silently empties three of them
+        # (that is exactly what happened when half the year was still hourly) : only pick it among the days that do fit
+        usable = [day for day in days if baseline_fits(df, day, durations, start_hours, baseline_N, baseline_hour)]
+        assert usable, f"None of the {len(days)} days can host the baseline scenario, the price CSV is too sparse for N={max(list(durations) + [baseline_N])} and W={max(W_LIST)}"
+        if len(usable) < len(days):
+            print_out(f"/!\\ only {len(usable)}/{len(days)} days can host the baseline scenario, it is picked among those")
+        baseline_date = usable[len(usable)//2]   # the middle of the year, so the three other axes don't sit on a seasonal extreme
+    print_out(f"Baseline scenario : N={baseline_N} time slots, starting on {baseline_date} at {baseline_hour:02d}h UTC, rho={models[baseline_rho]['rho']:.1%} ('{baseline_model}')")
+
+    cases = []
+    def add_case(axis, value, label, N, date, hour, model_name = None):
+        offset = offset_from_datetime_sparse(df, date, hour)
+        if not case_fits_sparse(df, N, max(W_LIST), offset):
+            print_out(f"Scenario {axis}={label} cancelled : the CSV doesn't hold enough contiguous rows after {date} {hour:02d}h")
+            return
+        cases.append({"case_id": f"{axis}_{label}", "axis": axis, "value": value, "label": label, "N": N, "date": str(date), "hour": hour, "offset": offset, "model_name": baseline_model if model_name is None else model_name, "model_file": MODEL_FILE})
+
+    for N in durations:
+        add_case("duration", N, str(N), N, baseline_date, baseline_hour)
+    for date in days:
+        add_case("date", pd.Timestamp(date), date.strftime("%d/%m"), baseline_N, date, baseline_hour)   # european format, as on every other figure of the paper
     for hour in start_hours:
         add_case("hour", hour, f"{hour:02d}h", baseline_N, baseline_date, hour)
     for rho_target in rho_list:  # this axis changes the model itself, not the time window
@@ -266,6 +452,7 @@ def run_case(case, W, prices_csv = PRICES_CSV, stride = TIME_STRIDE):
         "mip_gaps": [float(g) for g in network_mapping.mip_gaps],   # one per time slot, to tell a genuinely bad model from a truncated branch and bound
         "statuses": [int(s) for s in network_mapping.statuses],     # gurobi status code of each time slot (2 = OPTIMAL, 9 = TIME_LIMIT)
         "price_dispersion": price_dispersion(PRICES_DF, model, case["N"], W, case["offset"], stride),
+        "oracle_regret": oracle_regret(PRICES_DF, model, case["N"], case["offset"], stride),   # opportunity offered by the prices alone, the gain is to be read against it
         "simulation_duration": simulation_duration,
         "optim_duration": simulation_duration / case["N"],  # average optimization duration per time slot
     }
@@ -369,6 +556,9 @@ def plot_axis(results, axis, xlabel, title, model_name = BATCH_NAME):
     ax2 = axes[1]
     for W in W_list:
         ax2.plot(*curve(W, "gain"), marker='s', label=rf"$W={W}$")
+    regrets = [oracle_regret_of(entry) for entry in reference]   # what the prices alone make available, see oracle_regret
+    if not np.all(np.isnan(regrets)):
+        ax2.plot(x, regrets, linestyle=':', color='k', linewidth=1.6, label="Price opportunity")
     ax2.axhline(0, color='k', linewidth=0.8)
     ax2.set_xlabel(xlabel)
     ax2.set_ylabel(r"Gain over the static model (\%)")
@@ -501,18 +691,26 @@ def show_pkl(figname = "figure"):
 
 
 if __name__ == "__main__":
-    prices_df = ensure_prices_csv()
-    models = ensure_load_models()   # generates the missing rho models in load_models.json
-    cases = build_case_list(prices_df, models=models)
+    # ---- continuous mode : one span of a few weeks fetched in one go (kept here in case I need to come back to it)
+    # prices_df = ensure_prices_csv()
+    # models = ensure_load_models()   # generates the missing rho models in load_models.json
+    # cases = build_case_list(prices_df, models=models)
+    # results = run_batch(cases)
+    # batch_name = BATCH_NAME
 
-    results = run_batch(cases)
+    # sparse mode : the whole year 2025 sampled every SPARSE_DAY_STEP days, only those days and the ones after in the CSV
+    prices_df, days = ensure_prices_csv_sparse()
+    models = ensure_load_models()   # generates the missing rho models in load_models.json
+    cases = build_case_list_sparse(prices_df, days=days, models=models)
+    results = run_batch(cases, batch_name=SPARSE_BATCH_NAME, prices_csv=SPARSE_PRICES_CSV)
+    batch_name = SPARSE_BATCH_NAME
 
     print_summary(results)
-    plot_axis(results, "duration", r"Duration $N$ (time slots)", "Duration")
-    plot_axis(results, "date", r"Starting date", "Date")
-    plot_axis(results, "hour", r"Starting hour (UTC)", "Starting hour")
-    plot_axis(results, "rho", r"Load factor $\rho$", "Load factor")
-    plot_summary(results)
+    plot_axis(results, "duration", r"Duration $N$ (time slots)", "Duration", model_name=batch_name)
+    plot_axis(results, "date", r"Starting date", "Date", model_name=batch_name)
+    plot_axis(results, "hour", r"Starting hour (UTC)", "Starting hour", model_name=batch_name)
+    plot_axis(results, "rho", r"Load factor $\rho$", "Load factor", model_name=batch_name)
+    plot_summary(results, model_name=batch_name)
     plt.show()
 
     # show_pkl(f"gain_summary_{BATCH_NAME}")

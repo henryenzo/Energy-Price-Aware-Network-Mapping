@@ -21,6 +21,7 @@ from entsoe import EntsoePandasClient
 from entsoe.exceptions import NoMatchingDataError
 import networkx as nx
 from sklearn.cluster import KMeans
+from pathlib import Path 
 
 
 
@@ -96,6 +97,130 @@ def fetch_energy_prices(start=None, end=None, country_list=COUNTRIES.values(), c
 
     df.to_csv(f"data/{csv_file_name}", sep=",", decimal=".", encoding="utf-8-sig")
     return df
+
+def chunk_already_in(df, start, end, country_list=None, min_rows_per_day=24):
+    """
+        Tells whether the [start, end) window is already covered by df, so fetch_energy_prices_for_days
+        can be resumed without querying ENTSO-E again for the chunks it already downloaded.\n
+        The test is deliberately loose (at least min_rows_per_day rows per day, and every requested zone
+        present as a column) because the native resolution changes from one zone/period to the other.
+    """
+    if df is None or len(df) == 0:
+        return False
+    if country_list is not None and not set(country_list).issubset(set(df.columns)):
+        return False
+    n_days = max((end - start) / pd.Timedelta(days=1), 1)
+    rows = df.loc[(df.index >= start) & (df.index < end)]
+    return len(rows) >= min_rows_per_day * n_days
+
+
+def fetch_energy_prices_for_days(days, country_list=COUNTRIES.values(), csv_file_name="energy_prices_sparse.csv", days_per_chunk=2, tz="UTC", resume=True, tmp_csv_file_name="_chunk_tmp.csv"):
+    """
+        Additive variant of fetch_energy_prices : instead of one continuous span, it fetches only the days
+        we are interested in -- each of them together with the days_per_chunk-1 days that follow, so that a
+        lifecycle starting on a selected day can last up to 24h -- and concatenates every chunk into a single CSV.\n
+        A whole year at a 15 min resolution is 35k rows, this keeps only the few hundred rows the batch reads.
+
+        Arguments:\n
+        - days : list of dates ("YYYY-MM-DD" strings, datetime.date or pd.Timestamp), the days a scenario may start on
+        - country_list : list[str] - zone codes for ENTSO-E
+        - csv_file_name : str - name of the output CSV file, written in data/ as usual
+        - days_per_chunk : int - consecutive days fetched per selected day (2 = the day and its "lendemain")
+        - tz : str - timezone the days are interpreted in (UTC everywhere in the batch)
+        - resume : bool - reuse the chunks already present in the CSV instead of fetching them again
+        - tmp_csv_file_name : str - scratch file fetch_energy_prices writes each chunk to, deleted at the end
+
+        Returns:\n
+        df : pd.DataFrame indexed by datetime, one column per zone, sorted and without duplicates. Beware :
+             the index is NOT continuous, there is a hole between two consecutive chunks -- which is the whole
+             point of this function, so every reader working on row positions must check for it (see case_fits_sparse).
+    """
+    country_list = list(country_list)
+    csv_path = Path("data") / csv_file_name
+
+    existing = None
+    if resume and csv_path.exists():
+        existing = pd.read_csv(csv_path, sep=",", decimal=".", encoding="utf-8-sig", index_col="datetime", parse_dates=True)
+        print(f"{len(existing)} rows already in '{csv_path}', only the missing chunks will be fetched")
+
+    frames = [] if existing is None else [existing]
+    for index, day in enumerate(days):
+        start = pd.Timestamp(day)
+        start = start.tz_localize(tz) if start.tzinfo is None else start.tz_convert(tz)
+        start = start.floor("D")
+        end = start + pd.Timedelta(days=days_per_chunk)
+        if chunk_already_in(existing, start, end, country_list):
+            print(f"[{index+1}/{len(days)}] {start.date()} -> {end.date()} already in the CSV, skipped")
+            continue
+        print(f"[{index+1}/{len(days)}] fetching {start.date()} -> {end.date()}")
+        try:
+            frames.append(fetch_energy_prices(start=start, end=end, country_list=country_list, csv_file_name=tmp_csv_file_name))
+        except Exception as e:   # one failing day must not throw away everything already downloaded
+            print(f"      /!\\ chunk dropped, the ENTSO-E query raised : {e}")
+
+    df = pd.concat(frames).sort_index()
+    df = df[~df.index.duplicated(keep="last")]
+    df.index.name = "datetime"
+    df.ffill(inplace=True)
+    df.to_csv(csv_path, sep=",", decimal=".", encoding="utf-8-sig")
+
+    tmp_path = Path("data") / tmp_csv_file_name
+    if tmp_path.exists():
+        tmp_path.unlink()
+
+    print(f"{len(df)} rows written in '{csv_path}', covering {len(set(df.index.date))} days")
+    return df
+
+
+def resample_days_to_grid(df, days, resolution="15min", days_per_chunk=2, tz="UTC", verbose=True):
+    """
+        Puts every selected day chunk back on the SAME regular time grid, which the raw ENTSO-E download is not :
+        the day-ahead market time unit switched from 60 min to 15 min on 2025-10-01, so a year of prices comes back
+        with 24 rows a day until September and 96 a day from October on. Mixing both in one CSV breaks everything
+        downstream, since the models count rows (time_stride, offset) instead of reading timestamps : a stride of 2
+        would mean 30 min in October and 2 h in June, and a window would never look contiguous.\n
+        Each chunk is reindexed on its own grid and forward-filled, which is exactly the treatment fetch_energy_prices
+        already applies to the zones published hourly (CH, IE_SEM) : an hourly price is simply held over the four
+        quarters it covers. Chunks are handled one by one so nothing is ever filled across a hole of the sparse CSV.\n
+        It also drops the stray single row each chunk carries at its right end (the ENTSO-E range is inclusive).
+
+        Arguments:\n
+        - df : pd.DataFrame - the raw sparse download, as returned by fetch_energy_prices_for_days
+        - days : list of dates - the selected days, same list that was given to the fetcher
+        - resolution : str - target time step, "15min" to keep the finest granularity available
+        - days_per_chunk : int - consecutive days per selected day, same value as the fetcher's
+
+        Returns:\n
+        df : pd.DataFrame on a regular grid inside each chunk (still sparse from one chunk to the next), one column per zone.
+             A chunk the download did not fully cover is dropped rather than filled with anything.
+    """
+    chunks = []
+    for day in days:
+        start = pd.Timestamp(day)
+        start = start.tz_localize(tz) if start.tzinfo is None else start.tz_convert(tz)
+        start = start.floor("D")
+        end = start + pd.Timedelta(days=days_per_chunk)
+        grid = pd.date_range(start, end, freq=resolution, inclusive="left")
+
+        chunk = df.loc[(df.index >= start) & (df.index < end)]
+        if len(chunk) == 0 or chunk.index[0] > grid[0]:
+            if verbose:
+                print(f"chunk {start.date()} -> {end.date()} dropped, it doesn't start at 00:00 in the download")
+            continue
+        chunk = chunk.reindex(grid, method="ffill")   # an hourly price is held over the four quarters it covers
+        if chunk.isna().any().any():
+            if verbose:
+                print(f"chunk {start.date()} -> {end.date()} dropped, some zones have no price over it")
+            continue
+        chunks.append(chunk)
+
+    out = pd.concat(chunks).sort_index()
+    out = out[~out.index.duplicated(keep="last")]
+    out.index.name = "datetime"
+    if verbose:
+        print(f"{len(chunks)}/{len(days)} chunks kept, {len(out)} rows on a regular {resolution} grid")
+    return out
+
 
 def get_energy_prices_from_csv(csv_file_name="energy_prices.csv", time_slots=10, stride=1, country_list=None, starting_index=0):
     """
