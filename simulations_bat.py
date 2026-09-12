@@ -54,10 +54,13 @@ BASELINE_DATE = None  # if None then it'll be the middle date of the CSV, so the
 BASELINE_HOUR = 6  # midnight UTC
 BASELINE_RHO = 0.11  # baseline load factor : same fill as nobel-eu-1SFC (16 cores demanded / 140 available = 11.4%)
 
+#DURATIONS = [12, 24, 36, 48]  # duration axis, in time slots
 DURATIONS = [24]  # duration axis, in time slots
 DATE_STEP_DAYS = 3  # date axis : one scenario every DATE_STEP_DAYS days of the CSV
 START_HOURS = [0, 6, 12, 18]  # starting hour axis, Zulu time
-RHO_LIST = [0.11, 0.25, 0.50, 0.75]  # load factor axis. Setting it to [BASELINE_RHO] makes it run only the baseline rho in case that's a bad idea to use it
+#RHO_LIST = [0.11, 0.25, 0.50, 0.75]  # load factor axis. Setting it to [BASELINE_RHO] makes it run only the baseline rho in case that's a bad idea to use it
+RHO_LIST = [0.11]  # load factor axis. Setting it to [BASELINE_RHO] makes it run only the baseline rho in case that's a bad idea to use it
+
 
 # size of the generated models, see Section 5 of my draft paper
 SFC_LEN = 8
@@ -75,6 +78,8 @@ RESULTS_DIR = OUTPUT_DIR / "results"
 GRAPHS_DIR_NAME = "simulations_bat/graphs"  # relative to the model file, as expected by NetworkMapping
 
 TIME_LIMIT = 300 # s
+
+MIN_STATIC_COST = 1e-3  # EUR. Scenarios whose static baseline falls below that are dropped from the gain statistics, see gain_table
 
 # "sparse" mode : a whole year sampled day by day instead of one continuous span
 SPARSE_RAW_PRICES_CSV = "energy_prices_batch_sparse_raw.csv"   # the raw ENTSO-E download : hourly until 2025-10-01, 15 min after, so NOT usable as is
@@ -196,7 +201,7 @@ def price_dispersion(df, model, N, W, offset, stride = TIME_STRIDE):
     return float((window.max(axis=1) - window.min(axis=1)).mean())
 
 
-def oracle_regret(df, model, N, offset, stride = TIME_STRIDE, relative = True):
+def price_regret(df, model, N, offset, stride = TIME_STRIDE, relative = True):
     """
         The opportunity the prices themselves offer over the lifecycle, i.e. how much a placement that follows the
         cheapest country at every step saves over the best FIXED country -- prices only, no capacity, no delay, no
@@ -204,7 +209,11 @@ def oracle_regret(df, model, N, offset, stride = TIME_STRIDE, relative = True):
         constraint, so it is the natural scalar projection of the 19-dimensional price process onto the question asked.\n
         Contrary to price_dispersion, it is not fooled by a country that is cheap all day long : a huge spread with a
         constant argmin gives a regret of 0, and rightly so, since the static model just sits there and never needs to move.\n
-        It does not depend on W : the lifecycle is N slots, the W extra slots are only read to anticipate.
+        It does not depend on W : the lifecycle is N slots, the W extra slots are only read to anticipate.\n
+        On the name : in online optimization the static regret of an algorithm is cost(algo) - min_x sum_t f_t(x) and its
+        dynamic regret is cost(algo) - sum_t min_x f_t(x). What is computed here is the gap between those two benchmarks,
+        so it is a regret of the static comparator, a property of the prices alone that involves no algorithm at all.
+        Hence "price_regret" rather than a bare "regret", which on the gain figure would read as the regret of one of the W models.
 
         Arguments:\n
         - df, model, N, offset, stride : same as price_dispersion
@@ -215,7 +224,7 @@ def oracle_regret(df, model, N, offset, stride = TIME_STRIDE, relative = True):
         min_c sum_t p_ct crosses zero on a few days and the ratio blows up (I measured a 170% spike and 6 undefined days).
         It is the price of a neutral placement spread evenly over every country, which never came close to zero over 2025
         and, as it happens, is also closer to what the static model really does -- it spreads the VNFs over several countries
-        rather than piling them into the cheapest one. So this is an opportunity indicator, not a strict upper bound of the gain.
+        rather than piling them into the cheapest one. So this is a relative regret indicator, not a strict upper bound of the gain.
     """
     countries = list(set(model["node_country"].values()))
     window = df[countries].iloc[offset : offset + N * stride : stride]
@@ -228,18 +237,18 @@ def oracle_regret(df, model, N, offset, stride = TIME_STRIDE, relative = True):
     return 100 * regret / reference if reference > 0 else float("nan")
 
 
-def oracle_regret_of(entry, df = None, stride = TIME_STRIDE):
+def price_regret_of(entry, df = None, stride = TIME_STRIDE):
     """
-        oracle_regret of one result entry, read from it when it is there and recomputed from the price CSV otherwise,
+        price_regret of one result entry, read from it when it is there and recomputed from the price CSV otherwise,
         so the figures can show it on batches that were run before the metric existed, without rerunning any optimization.
     """
-    if entry.get("oracle_regret") is not None:
-        return entry["oracle_regret"]
+    if entry.get("price_regret") is not None:
+        return entry["price_regret"]
     df = PRICES_DF if df is None else df
     if df is None:
         return float("nan")
     model = json_parser(entry["model_name"], entry.get("model_file", MODEL_FILE))
-    return oracle_regret(df, model, entry["N"], entry["offset"], stride)
+    return price_regret(df, model, entry["N"], entry["offset"], stride)
 
 
 def build_case_list(df, durations = DURATIONS, start_hours = START_HOURS, date_step_days = DATE_STEP_DAYS, rho_list = None, models = None, baseline_N = BASELINE_N, baseline_date = BASELINE_DATE, baseline_hour = BASELINE_HOUR, baseline_rho = BASELINE_RHO):
@@ -452,7 +461,7 @@ def run_case(case, W, prices_csv = PRICES_CSV, stride = TIME_STRIDE):
         "mip_gaps": [float(g) for g in network_mapping.mip_gaps],   # one per time slot, to tell a genuinely bad model from a truncated branch and bound
         "statuses": [int(s) for s in network_mapping.statuses],     # gurobi status code of each time slot (2 = OPTIMAL, 9 = TIME_LIMIT)
         "price_dispersion": price_dispersion(PRICES_DF, model, case["N"], W, case["offset"], stride),
-        "oracle_regret": oracle_regret(PRICES_DF, model, case["N"], case["offset"], stride),   # opportunity offered by the prices alone, the gain is to be read against it
+        "price_regret": price_regret(PRICES_DF, model, case["N"], case["offset"], stride),   # regret offered by the prices alone, the gain is to be read against it
         "simulation_duration": simulation_duration,
         "optim_duration": simulation_duration / case["N"],  # average optimization duration per time slot
     }
@@ -498,14 +507,26 @@ def run_batch(cases, W_list = W_LIST, batch_name = BATCH_NAME, prices_csv = PRIC
     return results
 
 
+REJECTED_CASES = set()  # case_ids already signalled by gain_table, so the warning is printed once and not at every figure
+
+
 def gain_table(results):
     """ 
-        reorganizes the results into {axis: {W: [...]}}, with gain(W) added to each entry 
+        reorganizes the results into {axis: {W: [...]}}, with gain(W) added to each entry \n
+        Scenarios whose static baseline is below MIN_STATIC_COST are rejected : on a day of negative energy prices (25/05/2025 for instance) the
+        whole lifecycle can cost nothing or even earn money, migrating included, so the optimum wanders and the relative gain divides by a number
+        close to zero, or of the wrong sign. Those are outliers, not results.
     """
     static_cost = {result["case_id"]: result["overall_cost"] for result in results if result["W"] == 0}
     table = {}
     for result in results:
         if result["W"] == 0:
+            continue
+        if static_cost[result["case_id"]] < MIN_STATIC_COST:
+            if result["case_id"] not in REJECTED_CASES:
+                REJECTED_CASES.add(result["case_id"])
+                print_out(f"Scenario '{result['case_id']}' rejected from the gain statistics : static cost = {static_cost[result['case_id']]:.4f} EUR "
+                          f"< {MIN_STATIC_COST} EUR, the energy prices are negative over that window so the relative gain means nothing")
             continue
         axis, W = result["axis"], result["W"]
         table.setdefault(axis, {}).setdefault(W, []).append({ # setdefault is a nice way to avoid KeyError or having to write 42000 if statments 
@@ -556,9 +577,9 @@ def plot_axis(results, axis, xlabel, title, model_name = BATCH_NAME):
     ax2 = axes[1]
     for W in W_list:
         ax2.plot(*curve(W, "gain"), marker='s', label=rf"$W={W}$")
-    regrets = [oracle_regret_of(entry) for entry in reference]   # what the prices alone make available, see oracle_regret
+    regrets = [price_regret_of(entry) for entry in reference]   # what the prices alone make available, see price_regret
     if not np.all(np.isnan(regrets)):
-        ax2.plot(x, regrets, linestyle=':', color='k', linewidth=1.6, label="Price opportunity")
+        ax2.plot(x, regrets, linestyle=':', color='k', linewidth=1.6, label="Price regret")
     ax2.axhline(0, color='k', linewidth=0.8)
     ax2.set_xlabel(xlabel)
     ax2.set_ylabel(r"Gain over the static model (\%)")
