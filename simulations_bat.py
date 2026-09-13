@@ -31,7 +31,8 @@ plt.rcParams["font.family"] = "serif"
 # All prints should go to out_console.txt as well so I can read all of them easily after 
 OUT_CONSOLE = Path(__file__).resolve().parent / "simulations_bat" / "out_console.txt" 
 OUT_CONSOLE.parent.mkdir(parents=True, exist_ok=True)   # the simulations_bat/ tree is not versioned
-OUT_CONSOLE.write_text("")
+if __name__ == "__main__":
+    OUT_CONSOLE.write_text("")   # a fresh log at every run, but NOT when the module is merely imported (simulations_bat_rho reuses its helpers)
 def print_out(x):
     print(x)
     with OUT_CONSOLE.open("a", encoding="utf-8") as f:
