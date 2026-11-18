@@ -21,6 +21,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import json
+import re
 import pickle
 import time
 from pathlib import Path
@@ -51,14 +52,14 @@ W_LIST = [1, 5, 9]  # dynamic models to compare to the static one (W=0 is always
 TIME_STRIDE = 2  # 2 * 15 minutes = 1 time slot per half hour
 
 BASELINE_N = 24 # baseline duration, in time slots
-BASELINE_DATE = None  # if None then it'll be the middle date of the CSV, so the batch doesn't depend on the span I fetched
-BASELINE_HOUR = 6  # midnight UTC
+BASELINE_DATE = pd.Timestamp("2025-11-03").date()  # a datetime.date and NOT a Timestamp : it is interpolated into the f-string of offset_from_datetime_sparse, where a "+00:00" would break the parsing. If None then it'll be the middle date of the CSV, so the batch doesn't depend on the span I fetched
+BASELINE_HOUR = 9  # 9h UTC
 BASELINE_RHO = 0.11  # baseline load factor : same fill as nobel-eu-1SFC (16 cores demanded / 140 available = 11.4%)
 
-#DURATIONS = [12, 24, 36, 48]  # duration axis, in time slots
-DURATIONS = [24]  # duration axis, in time slots
+DURATIONS = [6, 12, 24, 36]  # duration axis, in time slots
+# DURATIONS = [24]  # duration axis, in time slots
 DATE_STEP_DAYS = 3  # date axis : one scenario every DATE_STEP_DAYS days of the CSV
-START_HOURS = [0, 6, 12, 18]  # starting hour axis, Zulu time
+START_HOURS = [0, 3, 6, 9, 12, 15, 18, 21]  # starting hour axis, Zulu time
 #RHO_LIST = [0.11, 0.25, 0.50, 0.75]  # load factor axis. Setting it to [BASELINE_RHO] makes it run only the baseline rho in case that's a bad idea to use it
 RHO_LIST = [0.11]  # load factor axis. Setting it to [BASELINE_RHO] makes it run only the baseline rho in case that's a bad idea to use it
 
@@ -88,9 +89,9 @@ SPARSE_PRICES_CSV = "energy_prices_batch_sparse.csv"           # the same data p
 SPARSE_RESOLUTION = "15min"    # target grid. The market time unit changed mid-2025 so the download has to be normalised, see resample_days_to_grid
 SPARSE_FETCH_START = pd.Timestamp("2025-01-01", tz="UTC")   # first day a scenario may start on
 SPARSE_FETCH_END = pd.Timestamp("2025-12-31", tz="UTC")     # last one
-SPARSE_DAY_STEP = 9          # one selected day every SPARSE_DAY_STEP days -> 41 days over 2025 with a step of 9
+SPARSE_DAY_STEP = 25          # one selected day every SPARSE_DAY_STEP days -> 41 days over 2025 with a step of 9
 SPARSE_DAYS_PER_CHUNK = 2    # the selected day and the one after, so a lifecycle can last up to 24h. I might try 3 days if I have time
-SPARSE_BATCH_NAME = "nobel-eu-2025"
+SPARSE_BATCH_NAME = "nobel-eu-25d-2025"
 
 def add_hyperparams_caption(fig, W_list, entries, stride = TIME_STRIDE):
     """ 
@@ -101,10 +102,18 @@ def add_hyperparams_caption(fig, W_list, entries, stride = TIME_STRIDE):
     dates = {entry["date"] for entry in entries}
     hours = {entry["hour"] for entry in entries}
     date_str = dates.pop() if len(dates) == 1 else "varies (x-axis)"
-    hour_str = f"{hours.pop():02d}h" if len(hours) == 1 else "varies (x-axis)"
+    hour_str = f"{hours.pop():02d}:00" if len(hours) == 1 else "varies (x-axis)"
     caption = (f"W = {list(W_list)}  --  step = {step_min} min (stride={stride})  --  S=1 for W in [1,4], S=W otherwise  --  start = {date_str} {hour_str}")
     fig.get_layout_engine().set(rect=(0, 0.035, 1, 0.965))
     fig.text(0.995, 0.005, caption, fontsize=6.5, family='monospace', ha='right', va='bottom', bbox=dict(boxstyle='round', facecolor='white', edgecolor='0.6', alpha=0.85, pad=0.3))
+
+
+def display_label(label):
+    """
+        tick label of a scenario. The hour scenarios keep "06h" as their label since it is part of their case_id, which the saved
+        results are matched on : changing it would make a resumed batch run them all again. They are shown as "06:00" instead
+    """
+    return latex_safe(re.sub(r"^(\d{2})h$", r"\1:00", str(label)))
 
 
 def latex_safe(text):
@@ -269,13 +278,13 @@ def build_case_list(df, durations = DURATIONS, start_hours = START_HOURS, date_s
     dates = dates[:-1]
     if baseline_date is None:
         baseline_date = dates[len(dates)//2]  # the middle of the CSV, so the batch doesn't depend on the span I fetched
-    print_out(f"Baseline scenario : N={baseline_N} time slots, starting on {baseline_date} at {baseline_hour:02d}h UTC, rho={models[baseline_rho]['rho']:.1%} ('{baseline_model}')")
+    print_out(f"Baseline scenario : N={baseline_N} time slots, starting on {baseline_date} at {baseline_hour:02d}:00 UTC, rho={models[baseline_rho]['rho']:.1%} ('{baseline_model}')")
 
     cases = []
     def add_case(axis, value, label, N, date, hour, model_name = None):
         offset = offset_from_datetime(df, date, hour)
         if not case_fits(df, N, max(W_LIST), offset):
-            print_out(f"Scenario {axis}={label} cancelled : not enough rows left in the CSV after {date} {hour:02d}h")
+            print_out(f"Scenario {axis}={label} cancelled : not enough rows left in the CSV after {date} {hour:02d}:00")
             return
         cases.append({"case_id": f"{axis}_{label}", "axis": axis, "value": value, "label": label, "N": N, "date": str(date), "hour": hour, "offset": offset, "model_name": baseline_model if model_name is None else model_name, "model_file": MODEL_FILE})
 
@@ -284,7 +293,7 @@ def build_case_list(df, durations = DURATIONS, start_hours = START_HOURS, date_s
     for date in dates[::date_step_days]:
         add_case("date", pd.Timestamp(date), date.strftime("%m-%d"), baseline_N, date, baseline_hour)
     for hour in start_hours:
-        add_case("hour", hour, f"{hour:02d}h", baseline_N, baseline_date, hour)
+        add_case("hour", hour, f"{hour:02d}h", baseline_N, baseline_date, hour)   # "06h" is part of the case_id the saved results are matched on, display_label shows it as 06:00
     for rho_target in rho_list:  # this axis changes the model itself, not the time window
         model = models[rho_target]
         add_case("rho", model["rho"], f"{model['rho']:.0%}", baseline_N, baseline_date, baseline_hour, model_name=model["model_name"])
@@ -294,13 +303,20 @@ def build_case_list(df, durations = DURATIONS, start_hours = START_HOURS, date_s
 
 # sparse mode (selected days) twins of the four functions above
 
-def regular_days(start = SPARSE_FETCH_START, end = SPARSE_FETCH_END, step_days = SPARSE_DAY_STEP):
+def regular_days(start = SPARSE_FETCH_START, end = SPARSE_FETCH_END, step_days = SPARSE_DAY_STEP, baseline_date = BASELINE_DATE):
     """
-        the days a scenario may start on : uniformly spread between start and end with a constant step, as simple as that
+        the days a scenario may start on : uniformly spread between start and end with a constant step, as simple as that,
+        plus the baseline day when it is pinned and doesn't happen to fall on that grid. The duration, hour and rho axes
+        all start on the baseline day, so it has to be in the CSV or the three of them come out empty ; adding it to the
+        selected days rather than fetching it aside also keeps it a point of the date axis, exactly like the day the
+        automatic choice would have landed on, and leaves the rest of the grid (hence the already computed scenarios) alone.
 
         Returns: list[datetime.date]
     """
-    return [timestamp.date() for timestamp in pd.date_range(start, end, freq=f"{step_days}D")]
+    days = [timestamp.date() for timestamp in pd.date_range(start, end, freq=f"{step_days}D")]
+    if baseline_date is not None and baseline_date not in days:
+        days = sorted(days + [baseline_date])
+    return days
 
 
 def ensure_prices_csv_sparse(prices_csv = SPARSE_PRICES_CSV, raw_prices_csv = SPARSE_RAW_PRICES_CSV, model_name = SOURCE_MODEL, days = None, days_per_chunk = SPARSE_DAYS_PER_CHUNK, resolution = SPARSE_RESOLUTION):
@@ -399,13 +415,13 @@ def build_case_list_sparse(df, days = None, durations = DURATIONS, start_hours =
         if len(usable) < len(days):
             print_out(f"/!\\ only {len(usable)}/{len(days)} days can host the baseline scenario, it is picked among those")
         baseline_date = usable[len(usable)//2]   # the middle of the year, so the three other axes don't sit on a seasonal extreme
-    print_out(f"Baseline scenario : N={baseline_N} time slots, starting on {baseline_date} at {baseline_hour:02d}h UTC, rho={models[baseline_rho]['rho']:.1%} ('{baseline_model}')")
+    print_out(f"Baseline scenario : N={baseline_N} time slots, starting on {baseline_date} at {baseline_hour:02d}:00 UTC, rho={models[baseline_rho]['rho']:.1%} ('{baseline_model}')")
 
     cases = []
     def add_case(axis, value, label, N, date, hour, model_name = None):
         offset = offset_from_datetime_sparse(df, date, hour)
         if not case_fits_sparse(df, N, max(W_LIST), offset):
-            print_out(f"Scenario {axis}={label} cancelled : the CSV doesn't hold enough contiguous rows after {date} {hour:02d}h")
+            print_out(f"Scenario {axis}={label} cancelled : the CSV doesn't hold enough contiguous rows after {date} {hour:02d}:00")
             return
         cases.append({"case_id": f"{axis}_{label}", "axis": axis, "value": value, "label": label, "N": N, "date": str(date), "hour": hour, "offset": offset, "model_name": baseline_model if model_name is None else model_name, "model_file": MODEL_FILE})
 
@@ -414,7 +430,7 @@ def build_case_list_sparse(df, days = None, durations = DURATIONS, start_hours =
     for date in days:
         add_case("date", pd.Timestamp(date), date.strftime("%d/%m"), baseline_N, date, baseline_hour)   # european format, as on every other figure of the paper
     for hour in start_hours:
-        add_case("hour", hour, f"{hour:02d}h", baseline_N, baseline_date, hour)
+        add_case("hour", hour, f"{hour:02d}h", baseline_N, baseline_date, hour)   # "06h" is part of the case_id the saved results are matched on, display_label shows it as 06:00
     for rho_target in rho_list:  # this axis changes the model itself, not the time window
         model = models[rho_target]
         add_case("rho", model["rho"], f"{model['rho']:.0%}", baseline_N, baseline_date, baseline_hour, model_name=model["model_name"])
@@ -482,13 +498,13 @@ def run_batch(cases, W_list = W_LIST, batch_name = BATCH_NAME, prices_csv = PRIC
             results = pickle.load(file)
         print_out(f"{len(results)} results loaded from '{results_path.name}', the corresponding scenarios will be skipped")
     done = {(result["case_id"], result["W"]) for result in results}
-    computed = {(result["model_name"], result["N"], result["offset"], result["W"]): result for result in results}   # what has already been optimized, whatever the axis it belonged to -- the model is part of the key since the rho axis makes it vary
+    computed = {(result["model_name"], result["N"], result["date"], result["hour"], result["W"]): result for result in results}   # what has already been optimized, whatever the axis it belonged to -- the model is part of the key since the rho axis makes it vary
 
-    todo = [(case, W) for case in cases for W in [0] + list(W_list) if (case["case_id"], W) not in done]
+    todo = [(case, W) for case in cases for W in [-2, 0] + list(W_list) if (case["case_id"], W) not in done]
     print_out(f"{len(todo)} optimizations to run\n")
     for index, (case, W) in enumerate(todo):
-        print_out(f"===== [{index+1}/{len(todo)}] scenario {case['case_id']} ({case['model_name']}, N={case['N']}, {case['date']} {case['hour']:02d}h) with W={W}")
-        key = (case["model_name"], case["N"], case["offset"], W)
+        print_out(f"===== [{index+1}/{len(todo)}] scenario {case['case_id']} ({case['model_name']}, N={case['N']}, {case['date']} {case['hour']:02d}:00) with W={W}")
+        key = (case["model_name"], case["N"], case["date"], case["hour"], W)
         if key in computed: # the baseline scenario belongs to the four axes, so it is optimized once and reused by the others
             result = {**computed[key], **case, "W": W}
             print_out(f"      identical to the scenario '{computed[key]['case_id']}' already optimized, reused as is\n")
@@ -518,15 +534,16 @@ def gain_table(results):
         whole lifecycle can cost nothing or even earn money, migrating included, so the optimum wanders and the relative gain divides by a number
         close to zero, or of the wrong sign. Those are outliers, not results.
     """
-    static_cost = {result["case_id"]: result["overall_cost"] for result in results if result["W"] == 0}
+    static_cost = {result["case_id"]: result["overall_cost"] for result in results if result["W"] == -2}
+    best_static_cost = {result["case_id"]: result["overall_cost"] for result in results if result["W"] == 0}
     table = {}
     for result in results:
-        if result["W"] == 0:
+        if result["W"] <= 0:
             continue
-        if static_cost[result["case_id"]] < MIN_STATIC_COST:
+        if best_static_cost[result["case_id"]] < MIN_STATIC_COST:
             if result["case_id"] not in REJECTED_CASES:
                 REJECTED_CASES.add(result["case_id"])
-                print_out(f"Scenario '{result['case_id']}' rejected from the gain statistics : static cost = {static_cost[result['case_id']]:.4f} EUR "
+                print_out(f"Scenario '{result['case_id']}' rejected from the gain statistics : static cost = {best_static_cost[result['case_id']]:.4f} EUR "
                           f"< {MIN_STATIC_COST} EUR, the energy prices are negative over that window so the relative gain means nothing")
             continue
         axis, W = result["axis"], result["W"]
@@ -534,6 +551,8 @@ def gain_table(results):
             **result,
             "static_cost": static_cost[result["case_id"]],
             "gain": 100 * (static_cost[result["case_id"]] - result["overall_cost"]) / static_cost[result["case_id"]],
+            "best_static_cost": best_static_cost[result["case_id"]],
+            "best_static_gain": 100 * (best_static_cost[result["case_id"]] - result["overall_cost"]) / best_static_cost[result["case_id"]],
         })
     for axis in table:
         for W in table[axis]:
@@ -565,7 +584,8 @@ def plot_axis(results, axis, xlabel, title, model_name = BATCH_NAME):
 
     # Overall cost over the whole lifecycle, static model included
     ax = axes[0]
-    ax.plot(x, [entry["static_cost"] for entry in reference], marker='o', linestyle='--', color='k', label="Static")
+    ax.plot(x, [entry["static_cost"] for entry in reference], marker='o', linestyle='--', color='k', label="Yearly mean price")
+    ax.plot(x, [entry["best_static_cost"] for entry in reference], marker='o', linestyle=':', color='k', label="Daily best mean price")
     for W in W_list:
         ax.plot(*curve(W, "overall_cost"), marker='o', label=rf"$W={W}$")
     ax.set_xlabel(xlabel)
@@ -583,7 +603,7 @@ def plot_axis(results, axis, xlabel, title, model_name = BATCH_NAME):
         ax2.plot(x, regrets, linestyle=':', color='k', linewidth=1.6, label="Price regret")
     ax2.axhline(0, color='k', linewidth=0.8)
     ax2.set_xlabel(xlabel)
-    ax2.set_ylabel(r"Gain over the static model (\%)")
+    ax2.set_ylabel(r"Gain vs yearly mean price (\%)")
     ax2.set_title(rf"Relative saving -- {title}")
     ax2.legend()
     ax2.grid()
@@ -612,7 +632,7 @@ def plot_axis(results, axis, xlabel, title, model_name = BATCH_NAME):
 
     for a in axes:
         a.set_xticks(x)
-        a.set_xticklabels([latex_safe(label) for label in labels], rotation=45)
+        a.set_xticklabels([display_label(label) for label in labels], rotation=45)
 
     fig.suptitle(rf"{latex_safe(model_name)} : effect of the {title.lower()} on the gain of the dynamic model")
     add_hyperparams_caption(fig, W_list, reference)
@@ -636,17 +656,21 @@ def plot_summary(results, model_name = BATCH_NAME):
     ax.boxplot([gains[W] for W in W_list], positions=np.arange(len(W_list)))
     ax.set_xticks(np.arange(len(W_list)))
     ax.set_xticklabels([rf"$W={W}$" for W in W_list])
-    ax.set_ylabel(r"Gain over the static model (\%)")
+    ax.set_ylabel(r"Gain vs yearly mean price (\%)")
     ax.set_title(rf"Distribution of the gain over the {len(gains[W_list[0]])} scenarios")
     ax.grid()
 
-    # Mean gain and standard deviation
+    # Cumulated gain
     ax2 = axes[1]
-    ax2.bar(np.arange(len(W_list)), [np.mean(gains[W]) for W in W_list], yerr=[np.std(gains[W]) for W in W_list], width=0.6, capsize=5, color='tab:blue')
+    aggregates = [aggregate_gain([entry for axis in table for entry in table[axis].get(W, [])]) for W in W_list]
+    ax2.bar(np.arange(len(W_list)), [gain for gain, _ in aggregates], width=0.6, color='tab:blue')
+    for index, (gain, _) in enumerate(aggregates):
+        ax2.text(index, gain, f"{gain:.2f}\\%", ha='center', va='bottom' if gain >= 0 else 'top')
+    ax2.margins(y=0.1)   # room above the bar for the value written on top of it
     ax2.set_xticks(np.arange(len(W_list)))
     ax2.set_xticklabels([rf"$W={W}$" for W in W_list])
-    ax2.set_ylabel(r"Mean gain (\%)")
-    ax2.set_title(r"Mean gain and standard deviation")
+    ax2.set_ylabel(r"Gain over the batch (\%)")
+    ax2.set_title(r"Cumulated gain")
     ax2.grid()
 
     # The gain has to be paid by migrations : this is where we see if it is worth it
@@ -655,7 +679,7 @@ def plot_summary(results, model_name = BATCH_NAME):
         entries = [entry for axis in table for entry in table[axis].get(W, [])]
         ax3.scatter([entry["migrations"] for entry in entries], [entry["gain"] for entry in entries], label=rf"$W={W}$")
     ax3.set_xlabel(r"Number of migrations")
-    ax3.set_ylabel(r"Gain over the static model (\%)")
+    ax3.set_ylabel(r"Gain vs yearly mean price (\%)")
     ax3.set_title(r"Gain vs number of migrations")
     ax3.legend()
     ax3.grid()
@@ -666,7 +690,7 @@ def plot_summary(results, model_name = BATCH_NAME):
         entries = [entry for axis in table for entry in table[axis].get(W, [])]
         ax4.scatter([entry["price_dispersion"] for entry in entries], [entry["gain"] for entry in entries], label=rf"$W={W}$")
     ax4.set_xlabel(r"Mean price spread accross the countries (EUR/MWh)")
-    ax4.set_ylabel(r"Gain over the static model (\%)")
+    ax4.set_ylabel(r"Gain vs yearly mean price (\%)")
     ax4.set_title(r"Gain vs price spread")
     ax4.legend()
     ax4.grid()
@@ -678,20 +702,42 @@ def plot_summary(results, model_name = BATCH_NAME):
     return fig
 
 
+def aggregate_gain(entries, static_key = "static_cost", gain_key = "gain"):
+    """
+        THE gain of a set of scenarios : the cumulated saving divided by the cumulated static cost, \n
+        $gain = 100 * \\sum_s (C^{static}_s - C^{W}_s) / \\sum_s C^{static}_s$ \n
+        and NOT the plain mean of the per-scenario gains. Averaging the percentages would give the same weight to a scenario
+        that costs 1 EUR and to one that costs 5 EUR, so a spectacular 30% saved on a cheap day would outweigh the 1% saved
+        on the day that actually dominates the bill. \n
+        It is exactly the mean of the per-scenario gains WEIGHTED by their static cost, which is why the standard deviation
+        returned next to it uses those same weights : the error bar then lives in the same world as the mean it surrounds.
+
+        Returns: (gain in %, weighted standard deviation in %)
+    """
+    static = np.array([entry[static_key] for entry in entries])
+    dynamic = np.array([entry["overall_cost"] for entry in entries])
+    gain = 100 * float((static - dynamic).sum()) / float(static.sum())
+    deviation = float(np.sqrt(np.average((np.array([entry[gain_key] for entry in entries]) - gain) ** 2, weights=static)))
+    return gain, deviation
+
+
 def print_summary(results):
     """ 
         prints the same summary as plot_summary but as a table, so I have actual numbers to put in the paper in supplement of the moustache plot \n
+        The per-axis and overall figures are cumulated gains (see aggregate_gain), not means of percentages. best and worst
+        stay per-scenario : they answer "what happens on a lucky / an unlucky day", which is another question. \n
         This function was generated with Claude AI
     """
     table = gain_table(results)
     W_list = sorted({W for axis in table for W in table[axis]})
-    print_out("\n===== Gain of the dynamic model over the static one")
+    print_out("\n===== Gain of the dynamic model over the annual mean price static one (vs BMP : over the best mean price static one)")
     print_out(f"{'axis':10s} " + " ".join(f"{'W='+str(W):>12s}" for W in W_list))
     for axis in table:
-        gains = {W: [entry["gain"] for entry in table[axis].get(W, [])] for W in W_list}
-        print_out(f"{axis:10s} " + " ".join(f"{np.mean(gains[W]):11.3f}%" for W in W_list))
-    gains = {W: [entry["gain"] for axis in table for entry in table[axis].get(W, [])] for W in W_list}
-    print_out(f"{'overall':10s} " + " ".join(f"{np.mean(gains[W]):11.3f}%" for W in W_list))
+        print_out(f"{axis:10s} " + " ".join(f"{aggregate_gain(table[axis][W])[0]:11.3f}%" for W in W_list))
+    entries = {W: [entry for axis in table for entry in table[axis].get(W, [])] for W in W_list}
+    gains = {W: [entry["gain"] for entry in entries[W]] for W in W_list}
+    print_out(f"{'overall':10s} " + " ".join(f"{aggregate_gain(entries[W])[0]:11.3f}%" for W in W_list))
+    print_out(f"{'vs BMP':10s} " + " ".join(f"{aggregate_gain(entries[W], 'best_static_cost', 'best_static_gain')[0]:11.3f}%" for W in W_list))
     print_out(f"{'best case':10s} " + " ".join(f"{np.max(gains[W]):11.3f}%" for W in W_list))
     print_out(f"{'worst case':10s} " + " ".join(f"{np.min(gains[W]):11.3f}%" for W in W_list))
 
@@ -729,7 +775,7 @@ if __name__ == "__main__":
 
     print_summary(results)
     plot_axis(results, "duration", r"Duration $N$ (time slots)", "Duration", model_name=batch_name)
-    plot_axis(results, "date", r"Starting date", "Date", model_name=batch_name)
+    plot_axis(results, "date", r"Date", "Date", model_name=batch_name)
     plot_axis(results, "hour", r"Starting hour (UTC)", "Starting hour", model_name=batch_name)
     plot_axis(results, "rho", r"Load factor $\rho$", "Load factor", model_name=batch_name)
     plot_summary(results, model_name=batch_name)

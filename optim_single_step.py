@@ -18,14 +18,14 @@
     For that we'll be needing a few additional functions total_window_cost, migration_cost, and total_window_objective_function.
 """
 
+import scipy_propack_shim   # must come before gurobipy, which builds its MLinExpr on scipy.sparse (see the file)
 import gurobipy as gp
 from gurobipy import GRB
 import numpy as np
-import scipy.sparse as sp
 import json
 import graphviz
 from pathlib import Path
-from data_engine import get_energy_prices_from_csv
+from data_engine import get_energy_prices_from_csv, mean_european_price
 
 from PIL import Image
 import math
@@ -66,6 +66,7 @@ class NetworkMapping:
 
         self.static = (W<=0)    # W=0 is the oracle static, W=-1 the myopic one
         self.oracle = (W==0)
+        self.annual = (W==-2)
         if self.static:
             self.W = 1
 
@@ -104,6 +105,9 @@ class NetworkMapping:
             self.price_per_country  = get_energy_prices_from_csv(csv_file_name=prices_csv, time_slots=self.N+self.W,country_list=model_country_list, stride=time_stride, starting_index=offset)
             
             self.energy_price = {node: list(np.array(self.price_per_country[country])) for node, country in model["node_country"].items()}
+            if self.annual:
+                mean_price = mean_european_price()
+                self.energy_price = {node: [mean_price] * len(prices) for node, prices in self.energy_price.items()}
             # division by 100 --> deleted now, shouldn't have lasted that long
             print(f"Energy prices fetched from ENTSO-E CSV for the countries : {model_country_list}")
             print(len(self.energy_price[self.physical_nodes[0]]), "time slots fetched for each node") 
@@ -607,7 +611,7 @@ class NetworkMapping:
             Runs the model by computing it and optimizing it for each time slot k.
         """
         if self.static:
-            print(f"W<=0 => running without migration, {'oracle' if self.oracle else 'myopic'} static placement")
+            print(f"W<=0 => running without migration, {'oracle' if self.oracle else 'annual mean price' if self.annual else 'myopic'} static placement")
             self.run_nomig()
             return
         

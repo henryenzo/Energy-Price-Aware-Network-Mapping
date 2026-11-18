@@ -1,25 +1,25 @@
-41 selected days, from 2025-01-01 to 2025-12-27, 2 days fetched around each of them
-raw download : 3449 rows, time steps found in it : ['0 days 00:15:00', '0 days 01:00:00']
-7872 rows on a regular 15min grid over 82 days (41 usable starting days) and 19 zones, written in 'data/energy_prices_batch_sparse.csv'
+16 selected days, from 2025-01-01 to 2025-12-17, 2 days fetched around each of them
+raw download : 4223 rows, time steps found in it : ['0 days 00:15:00', '0 days 01:00:00']
+2880 rows on a regular 15min grid over 30 days (15 usable starting days) and 19 zones, written in 'data/energy_prices_batch_sparse.csv'
 rho target 11.0% -> 8 SFCs (48 VNFs), actual rho = 10.7%, the model is named 'nobel-eu-8SFC'
-Baseline scenario : N=24 time slots, starting on 2025-06-30 at 06h UTC, rho=10.7% ('nobel-eu-8SFC')
-188 results loaded from 'batch_nobel-eu-2025.pkl', the corresponding scenarios will be skipped
+Baseline scenario : N=24 time slots, starting on 2025-11-03 at 09h UTC, rho=10.7% ('nobel-eu-8SFC')
+140 results loaded from 'batch_nobel-eu-25d-2025.pkl', the corresponding scenarios will be skipped
 0 optimizations to run
 
-Batch finished, 188 results saved in '/Users/enzohenry/Documents/Stage/Code/simulations_bat/results/batch_nobel-eu-2025.pkl'
-Scenario 'date_25/05' rejected from the gain statistics : static cost = -0.0872 EUR < 0.001 EUR, the energy prices are negative over that window so the relative gain means nothing
+Batch finished, 140 results saved in '/Users/enzohenry/Documents/Stage/Code/simulations_bat/results/batch_nobel-eu-25d-2025.pkl'
 
-===== Gain of the dynamic model over the static one
+===== Gain of the dynamic model over the annual mean price static one (vs BMP : over the best mean price static one)
 axis                W=1          W=5          W=9
-duration         6.369%       6.495%       6.490%
-date             4.686%       4.817%       4.813%
-hour             3.768%       3.878%       3.873%
-rho              6.369%       6.495%       6.490%
-overall          4.680%       4.808%       4.805%
-best case       28.506%      29.443%      29.444%
-worst case      -0.542%      -0.021%      -0.016%
-Figure saved as 'gain_vs_duration_nobel-eu-2025.svg' and 'gain_vs_duration_nobel-eu-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat/plots
-Figure saved as 'gain_vs_date_nobel-eu-2025.svg' and 'gain_vs_date_nobel-eu-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat/plots
-Figure saved as 'gain_vs_hour_nobel-eu-2025.svg' and 'gain_vs_hour_nobel-eu-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat/plots
-Figure saved as 'gain_vs_rho_nobel-eu-2025.svg' and 'gain_vs_rho_nobel-eu-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat/plots
-Figure saved as 'gain_summary_nobel-eu-2025.svg' and 'gain_summary_nobel-eu-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat/plots
+duration        36.746%      36.835%      36.834%
+date            32.692%      32.832%      32.834%
+hour            37.241%      37.333%      37.332%
+rho             26.737%      26.866%      26.865%
+overall         34.293%      34.412%      34.413%
+vs BMP           5.365%       5.536%       5.538%
+best case       64.285%      64.285%      64.285%
+worst case       0.107%       0.344%       0.342%
+Figure saved as 'gain_vs_duration_nobel-eu-25d-2025.svg' and 'gain_vs_duration_nobel-eu-25d-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat/plots
+Figure saved as 'gain_vs_date_nobel-eu-25d-2025.svg' and 'gain_vs_date_nobel-eu-25d-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat/plots
+Figure saved as 'gain_vs_hour_nobel-eu-25d-2025.svg' and 'gain_vs_hour_nobel-eu-25d-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat/plots
+Figure saved as 'gain_vs_rho_nobel-eu-25d-2025.svg' and 'gain_vs_rho_nobel-eu-25d-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat/plots
+Figure saved as 'gain_summary_nobel-eu-25d-2025.svg' and 'gain_summary_nobel-eu-25d-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat/plots

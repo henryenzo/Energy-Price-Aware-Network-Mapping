@@ -6,7 +6,7 @@ The problem is formulated as a Mixed Integer Linear Program and solved in a rece
 
 ![Price-driven migration on nobel-eu](figures_readme/placement-map.png)
 
-One transition of a 24 slot run. At 07h30 many VNFIs are consolidated in Warsaw; half an hour later the Serbian bidding zone is the cheapest of the network and 16 VNF instances move to Belgrade. Node colour is the local day-ahead price, node size the number of VNF instances hosted (access nodes of the chains included), and the dark links are the ones carrying chain traffic.
+One transition of a 24 slot run. At 07:30 many VNFIs are consolidated in Warsaw; half an hour later the Serbian bidding zone is the cheapest of the network and 16 VNF instances move to Belgrade. Node colour is the local day-ahead price, node size the number of VNF instances hosted (access nodes of the chains included), and the dark links are the ones carrying chain traffic.
 
 ## Why electricity price needs to be accounted for in the placement decision
 

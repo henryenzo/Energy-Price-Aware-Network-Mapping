@@ -7,13 +7,21 @@
 
 import simulations_bat as sb   # imported for its helpers only
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MultipleLocator
 import numpy as np
 import pandas as pd
 import pickle
 from pathlib import Path
+from itertools import zip_longest
 
 plt.rcParams["text.usetex"] = True # to use LaTeX in the plots
 plt.rcParams["font.family"] = "serif"
+# the figures end up shrunk into an IEEE column, so the text has to start big. See new_figure : the sizes below are the ones
+# of a BASE_WIDTH-wide figure, wider figures get them scaled up so that every figure reads the same once brought to a common width.
+BASE_WIDTH = 8.0    # inches. The reference width the font sizes below are written for
+BASE_FONT = 16      # pt at BASE_WIDTH
+WIDE_SCALE = 1.75   # full proportionality, made possible by DATE_TICK_STEP thinning out the date axis
+DATE_TICK_STEP = 2  # one date label out of two : 41 of them at the size above would overlap. Every point is still plotted, only the ticks are thinned
 
 OUTPUT_DIR = Path(__file__).resolve().parent / "simulations_bat_rho"
 PLOTS_DIR = OUTPUT_DIR / "plots"
@@ -40,7 +48,11 @@ HOUR = 9          # starting hour of every lifecycle, UTC
 W = 1             # the only dynamic model of this batch, W=0 is always run next to it as the static baseline
 TIME_STRIDE = sb.TIME_STRIDE   # 2 * 15 minutes = 1 time slot per half hour
 MODEL_FILE = sb.MODEL_FILE
-PRICES_CSV = sb.SPARSE_PRICES_CSV   # the whole year 2025 sampled day by day, normalised on a regular grid
+PRICES_CSV = "energy_prices_batch_rho_sparse.csv"   # the whole year 2025 sampled day by day, normalised on a regular grid
+RAW_PRICES_CSV = "energy_prices_batch_rho_sparse_raw.csv"   # its raw ENTSO-E download
+# NOT the files of simulations_bat : the offsets are row numbers in the CSV, and each batch rewrites its CSV with its own days
+# when it starts, so sharing the file made one batch read the prices of other days whenever the other one was launched meanwhile
+DAY_STEP = 9
 
 MIN_STATIC_COST = sb.MIN_STATIC_COST   # EUR. Days whose static baseline falls below that are rejected, see reject_negative_days
 RESUME = True     # skip the scenarios already present in the results file (useful in case of interruption)
@@ -53,20 +65,25 @@ def latex_safe(text):
     return sb.latex_safe(text)
 
 
-def add_hyperparams_caption(fig, entries, stride = TIME_STRIDE):
+def new_figure(width, height):
     """
-        bottom-right caption with the figure's hyperparameters. Twin of the one in simulations_bat, except W is fixed here and rho varies,
-        so it is rho that reads "varies" when the figure shows several of them.
+        a figure whose text is scaled with its width, so that a 14 inch wide figure and an 8 inch one still read the same once
+        both are shrunk into the paper. The scaling is capped at WIDE_SCALE rather than being the plain width ratio : the date
+        axis carries 41 labels, and at the proportional size they would overlap. \n
+        rcParams are set BEFORE the figure is built, since every artist reads its size at creation.
+
+        Returns: (fig, ax), same as plt.subplots
     """
-    step_min = 15 * stride
-    rhos = {entry["rho_label"] for entry in entries}
-    dates = {entry["date"] for entry in entries}
-    rho_str = rhos.pop() if len(rhos) == 1 else "varies"
-    date_str = dates.pop() if len(dates) == 1 else f"{len(dates)} days of 2025"
-    caption = (f"W = {W}  --  N = {N} slots  --  step = {step_min} min (stride={stride})  --  S=1 for W in [1,4], S=W otherwise  "
-               f"--  rho = {rho_str}  --  start = {date_str} {HOUR:02d}h")
-    fig.get_layout_engine().set(rect=(0, 0.035, 1, 0.965))
-    fig.text(0.995, 0.005, caption, fontsize=6.5, family='monospace', ha='right', va='bottom', bbox=dict(boxstyle='round', facecolor='white', edgecolor='0.6', alpha=0.85, pad=0.3))
+    scale = min(width / BASE_WIDTH, WIDE_SCALE)
+    plt.rcParams.update({
+        "font.size": BASE_FONT * scale,
+        "axes.titlesize": (BASE_FONT + 1) * scale,
+        "axes.labelsize": BASE_FONT * scale,
+        "xtick.labelsize": (BASE_FONT - 1) * scale,
+        "ytick.labelsize": (BASE_FONT - 1) * scale,
+        "legend.fontsize": (BASE_FONT - 1) * scale,
+    })
+    return plt.subplots(figsize=(width, height), constrained_layout=True)
 
 
 def save_figure(fig, figname = "figure"):
@@ -103,13 +120,13 @@ def build_case_list(df, days, models, rho_list = None, duration = N, hour = HOUR
         try:
             offset = sb.offset_from_datetime_sparse(df, date, hour)
         except AssertionError:   # that day was not fetched, or came back incomplete
-            print_out(f"Day {date} dropped : {hour:02d}h UTC is not in the sparse price CSV")
+            print_out(f"Day {date} dropped : {hour:02d}:00 UTC is not in the sparse price CSV")
             continue
         if not sb.case_fits_sparse(df, duration, W, offset):
-            print_out(f"Day {date} dropped : the CSV doesn't hold enough contiguous rows after {date} {hour:02d}h")
+            print_out(f"Day {date} dropped : the CSV doesn't hold enough contiguous rows after {date} {hour:02d}:00")
             continue
         usable.append((date, offset))
-    print_out(f"{len(usable)}/{len(days)} selected days can host a lifecycle of N={duration} slots starting at {hour:02d}h UTC")
+    print_out(f"{len(usable)}/{len(days)} selected days can host a lifecycle of N={duration} slots starting at {hour:02d}:00 UTC")
 
     cases = []
     for rho_target in rho_list:
@@ -131,7 +148,7 @@ def build_case_list(df, days, models, rho_list = None, duration = N, hour = HOUR
                 "model_name": model["model_name"],
                 "model_file": MODEL_FILE,
             })
-    print_out(f"{len(rho_list)} rho x {len(usable)} days = {len(cases)} scenarios, {2*len(cases)} optimizations (W=0 and W={W})\n")
+    print_out(f"{len(rho_list)} rho x {len(usable)} days = {len(cases)} scenarios, {3*len(cases)} optimizations (W=-2, W=0 and W={W})\n")
     return cases
 
 
@@ -151,10 +168,10 @@ def run_batch(cases, batch_name = BATCH_NAME, prices_csv = PRICES_CSV, resume = 
         print_out(f"{len(results)} results loaded from '{results_path.name}', the corresponding scenarios will be skipped")
     done = {(result["case_id"], result["W"]) for result in results}
 
-    todo = [(case, w) for case in cases for w in (0, W) if (case["case_id"], w) not in done]
+    todo = [(case, w) for case in cases for w in (-2, 0, W) if (case["case_id"], w) not in done]
     print_out(f"{len(todo)} optimizations to run\n")
     for index, (case, w) in enumerate(todo):
-        print_out(f"===== [{index+1}/{len(todo)}] scenario {case['case_id']} ({case['model_name']}, N={case['N']}, {case['date']} {case['hour']:02d}h) with W={w}")
+        print_out(f"===== [{index+1}/{len(todo)}] scenario {case['case_id']} ({case['model_name']}, N={case['N']}, {case['date']} {case['hour']:02d}:00) with W={w}")
         try:
             result = sb.run_case(case, w, prices_csv=prices_csv, stride=TIME_STRIDE)
         except Exception as e:   # a single failing scenario must not throw away a batch that has been running for hours
@@ -201,16 +218,19 @@ def gain_table(results, min_static_cost = MIN_STATIC_COST):
         Returns: (table, rho_labels) -- rho_labels is sorted by increasing rho so every figure orders its x-axis the same way
     """
     rejected = reject_negative_days(results, min_static_cost)
-    static_cost = {result["case_id"]: result["overall_cost"] for result in results if result["W"] == 0}
+    static_cost = {result["case_id"]: result["overall_cost"] for result in results if result["W"] == -2}
+    best_static_cost = {result["case_id"]: result["overall_cost"] for result in results if result["W"] == 0}
 
     table = {}
     for result in results:
-        if result["W"] == 0 or result["date"] in rejected:
+        if result["W"] <= 0 or result["date"] in rejected:
             continue
         table.setdefault(result["rho_label"], []).append({
             **result,
             "static_cost": static_cost[result["case_id"]],
             "gain": 100 * (static_cost[result["case_id"]] - result["overall_cost"]) / static_cost[result["case_id"]],
+            "best_static_cost": best_static_cost[result["case_id"]],
+            "best_static_gain": 100 * (best_static_cost[result["case_id"]] - result["overall_cost"]) / best_static_cost[result["case_id"]],
         })
     for rho_label in table:
         table[rho_label].sort(key=lambda entry: pd.Timestamp(entry["date"]))
@@ -230,53 +250,100 @@ def curve(entries, key, position):
     return [point[0] for point in points], [point[1] for point in points]
 
 
+def aggregate_gain(entries, static_key = "static_cost", gain_key = "gain"):
+    """
+        THE gain of a set of scenarios : the cumulated saving divided by the cumulated static cost, 
+
+        $MG = 100 * \\sum_d (C^{static}_d - C^{W}_d) / \\sum_d C^{static}_d$ 
+
+        and NOT the plain mean of the daily gains. Averaging the daily percentages would give the same weight to a day
+        that costs 1 EUR and to a day that costs 5 EUR, so a spectacular 30% saved on a cheap day would outweigh the 1%
+        saved on a day that actually dominates the bill -- the mean would not be the gain of the year, only the mean of
+        forty unrelated ratios. 
+
+        As it happens this is exactly the mean of the daily gains WEIGHTED by the static cost of each day, which is what
+        makes the standard deviation returned next to it meaningful : it uses the same weights, so the error bar lives in
+        the same world as the mean it is drawn around.
+
+        Returns: (gain in %, weighted standard deviation in %, cumulated saving in EUR, cumulated static cost in EUR)
+    """
+    static = np.array([entry[static_key] for entry in entries])
+    dynamic = np.array([entry["overall_cost"] for entry in entries])
+    saving, reference = float((static - dynamic).sum()), float(static.sum())
+    gain = 100 * saving / reference
+    deviation = float(np.sqrt(np.average((np.array([entry[gain_key] for entry in entries]) - gain) ** 2, weights=static)))
+    return gain, deviation, saving, reference
+
+
 def print_summary(results):
-    """ the same numbers as the figures but as a table, so I have actual values to put in the paper in supplement of the plots """
+    """
+        the same numbers as the figures but as a table, so I have actual values to put in the paper in supplement of the plots 
+
+        G and PS are the two cumulated sums the gain is built from, printed next to it so the ratio can be checked by hand.
+        median, best and worst describe the DAILY gains (one day, one observation), they are not weighted : they answer
+        "what happens on a typical / a lucky / an unlucky day", which is a different question from "what is saved over the year".
+    """
     table, rho_labels = gain_table(results)
-    print_out(f"\n===== Gain of the dynamic model (W={W}) over the static one, per load factor")
-    print_out(f"{'rho':>6s} {'SFCs':>6s} {'days':>6s} {'mean':>9s} {'std':>9s} {'median':>9s} {'best':>9s} {'worst':>9s} {'migr.':>8s} {'time/slot':>10s}")
-    for rho_label in rho_labels:
-        entries = table[rho_label]
+    print_out(f"\n===== Gain of the dynamic model (W={W}) over the annual mean price static one (vs BMP : over the best mean price static one), per load factor")
+    print_out(f"{'rho':>6s} {'SFCs':>6s} {'days':>6s} {'G (EUR)':>9s} {'PS (EUR)':>9s} {'gain':>9s} {'std':>9s} {'median':>9s} {'best':>9s} {'worst':>9s} {'vs BMP':>9s} {'migr.':>8s} {'time/slot':>10s}")
+    def row(name, entries, n_sfc = None, with_averages = True):
         gains = [entry["gain"] for entry in entries]
-        print_out(f"{rho_label:>6s} {entries[0]['n_sfc']:>6d} {len(gains):>6d} {np.mean(gains):8.3f}% {np.std(gains):8.3f}% {np.median(gains):8.3f}% "
-                  f"{np.max(gains):8.3f}% {np.min(gains):8.3f}% {np.mean([e['migrations'] for e in entries]):8.1f} {np.mean([e['optim_duration'] for e in entries]):9.2f}s")
-    gains = [entry["gain"] for rho_label in rho_labels for entry in table[rho_label]]
-    print_out(f"{'all':>6s} {'':>6s} {len(gains):>6d} {np.mean(gains):8.3f}% {np.std(gains):8.3f}% {np.median(gains):8.3f}% {np.max(gains):8.3f}% {np.min(gains):8.3f}%")
+        gain, deviation, saving, reference = aggregate_gain(entries)
+        best_static_gain = aggregate_gain(entries, "best_static_cost", "best_static_gain")[0]
+        averages = (f"{np.mean([entry['migrations'] for entry in entries]):8.1f} {np.mean([entry['optim_duration'] for entry in entries]):9.2f}s") if with_averages else ""
+        print_out(f"{name:>6s} {n_sfc if n_sfc else '':>6} {len(gains):>6d} {saving:9.4f} {reference:9.3f} {gain:8.3f}% {deviation:8.3f}% "
+                  f"{np.median(gains):8.3f}% {np.max(gains):8.3f}% {np.min(gains):8.3f}% {best_static_gain:8.3f}% {averages}")
+    for rho_label in rho_labels:
+        row(rho_label, table[rho_label], n_sfc=table[rho_label][0]["n_sfc"])
+    # the 'all' row cumulates over the four rho, so it is dominated by the heaviest one, whose bill is five times the lightest's.
+    # It is the saving of the whole batch, not the mean of the four rows above -- read it as such.
+    row("all", [entry for rho_label in rho_labels for entry in table[rho_label]], with_averages=False)
 
 
 #  figures
 
 def plot_gain_vs_rho_mean(results, model_name = BATCH_NAME):
-    """ mean gain of each rho over the whole year, with its standard deviation as an error bar """
+    """ gain of each rho over the whole year (cumulated saving over cumulated static cost, see aggregate_gain) """
     table, rho_labels = gain_table(results)
-    gains = [[entry["gain"] for entry in table[rho_label]] for rho_label in rho_labels]
+    aggregates = [aggregate_gain(table[rho_label]) for rho_label in rho_labels]
+    best_static_aggregates = [aggregate_gain(table[rho_label], "best_static_cost", "best_static_gain") for rho_label in rho_labels]
 
-    fig, ax = plt.subplots(figsize=(8, 5), constrained_layout=True)
+    fig, ax = new_figure(8, 5)
     x = np.arange(len(rho_labels))
-    ax.bar(x, [np.mean(g) for g in gains], yerr=[np.std(g) for g in gains], width=0.6, capsize=5, color=RHO_COLORS)
-    for index, g in enumerate(gains):   # the value written on top of each bar, easier to read off than the axis
-        ax.text(index, np.mean(g) + np.std(g), f"{np.mean(g):.2f}\\%", ha='center', va='bottom', fontsize=9)
+    ax.bar(x - 0.2, [gain for gain, _, _, _ in aggregates], width=0.4, color=RHO_COLORS)
+    ax.bar(x + 0.2, [gain for gain, _, _, _ in best_static_aggregates], width=0.4, color=RHO_COLORS, hatch='//', alpha=0.6)
+    for index, ((gain, _, _, _), (best_gain, _, _, _)) in enumerate(zip(aggregates, best_static_aggregates)):   # the value written on top of each bar, easier to read off than the axis
+        ax.text(index - 0.2, gain, f"{gain:.2f}\\%", ha='center', va='bottom' if gain >= 0 else 'top', fontsize=BASE_FONT - 5)
+        ax.text(index + 0.2, best_gain, f"{best_gain:.2f}\\%", ha='center', va='bottom' if best_gain >= 0 else 'top', fontsize=BASE_FONT - 5)
+    ax.margins(y=0.1)   # room above the bar for the value written on top of it
     ax.axhline(0, color='k', linewidth=0.8)
     ax.set_xticks(x)
     ax.set_xticklabels([latex_safe(label) for label in rho_labels])
     ax.set_xlabel(r"Load factor $\rho$")
-    ax.set_ylabel(r"Gain over the static model (\%)")
-    ax.set_title(rf"{latex_safe(model_name)} : mean gain and standard deviation per load factor")
+    ax.set_ylabel(r"Gain (\%)")
+    fig.legend(handles=[plt.Rectangle((0, 0), 1, 1, facecolor='0.6', label="vs YMP"), plt.Rectangle((0, 0), 1, 1, facecolor='0.6', hatch='//', alpha=0.6, label="vs DBMP")], ncol=2, loc='outside lower center')
     ax.grid()
 
-    add_hyperparams_caption(fig, [entry for rho_label in rho_labels for entry in table[rho_label]])
     save_figure(fig, f"gain_vs_rho_mean_{model_name}")
     return fig
 
 
-def plot_gain_vs_rho_box(results, model_name = BATCH_NAME):
-    """ distribution of the gain of each rho over the whole year : median, quartiles, whiskers and outliers """
+def plot_gain_vs_rho_box(results, model_name = BATCH_NAME, show_outliers = True):
+    """
+        distribution of the DAILY gain of each rho over the whole year : median, quartiles and whiskers.
+
+        Every day weighs the same here, on purpose : this figure answers "what does a typical day look like", which is not
+        the question the cumulated gain of aggregate_gain answers. \n
+        show_outliers=False drops the singular days from the drawing : a handful of them reach 36% at rho=11% and stretch
+        the axis over the four boxes, which are all under 10%. The boxes themselves are unchanged, only the axis zooms in.
+    """
     table, rho_labels = gain_table(results)
     gains = [[entry["gain"] for entry in table[rho_label]] for rho_label in rho_labels]
 
-    fig, ax = plt.subplots(figsize=(8, 5), constrained_layout=True)
+    # the full version gets the aspect ratio of the 14x6 date figures, so that once brought to the column width it is as tall as them
+    fig, ax = new_figure(8, 8 * 6 / 14 if show_outliers else 5)
     x = np.arange(len(rho_labels))
-    boxes = ax.boxplot(gains, positions=x, widths=0.5, patch_artist=True, medianprops=dict(color='k'))
+    boxes = ax.boxplot(gains, positions=x, widths=0.5, patch_artist=True, medianprops=dict(color='k'), showfliers=show_outliers)
     for patch, color in zip(boxes["boxes"], RHO_COLORS):
         patch.set_facecolor(color)
         patch.set_alpha(0.75)
@@ -284,102 +351,75 @@ def plot_gain_vs_rho_box(results, model_name = BATCH_NAME):
     ax.set_xticks(x)
     ax.set_xticklabels([latex_safe(label) for label in rho_labels])
     ax.set_xlabel(r"Load factor $\rho$")
-    ax.set_ylabel(r"Gain over the static model (\%)")
-    ax.set_title(rf"{latex_safe(model_name)} : distribution of the gain over {len(gains[0])} days of 2025")
+    ax.set_ylabel(r"Gain vs YMP (\%)")
+    if show_outliers:   # the flattened full version would only get three ticks left on its own, and labels every 10% would overlap
+        ax.yaxis.set_major_locator(MultipleLocator(20))
+        ax.yaxis.set_minor_locator(MultipleLocator(10))
+        ax.grid(which='minor', alpha=0.4)
     ax.grid()
 
-    add_hyperparams_caption(fig, [entry for rho_label in rho_labels for entry in table[rho_label]])
-    save_figure(fig, f"gain_vs_rho_box_{model_name}")
-    return fig
-
-
-def plot_gain_vs_rho_scatter(results, model_name = BATCH_NAME):
-    """
-        every single scenario as a point (rho, gain), colored by the month it belongs to, with the mean of each rho joined by a line. \n
-        The two figures above summarise each rho by a few numbers ; this one shows the whole cloud, so a bimodal rho or a season driving
-        the whole spread is visible instead of being hidden inside a standard deviation.
-    """
-    table, rho_labels = gain_table(results)
-
-    fig, ax = plt.subplots(figsize=(9, 5.5), constrained_layout=True)
-    x = np.arange(len(rho_labels))
-    rng = np.random.default_rng(0)   # a fixed seed so the jitter is the same on every rerun of the figure
-    for index, rho_label in enumerate(rho_labels):
-        entries = table[rho_label]
-        months = [pd.Timestamp(entry["date"]).month for entry in entries]
-        jitter = rng.uniform(-0.18, 0.18, len(entries))
-        points = ax.scatter(index + jitter, [entry["gain"] for entry in entries], c=months, cmap="twilight_shifted", vmin=1, vmax=12, s=26, alpha=0.85, edgecolors='none')
-    ax.plot(x, [np.mean([entry["gain"] for entry in table[rho_label]]) for rho_label in rho_labels], marker='o', color='k', linewidth=1.6, label="Mean")
-    ax.axhline(0, color='k', linewidth=0.8)
-    ax.set_xticks(x)
-    ax.set_xticklabels([latex_safe(label) for label in rho_labels])
-    ax.set_xlabel(r"Load factor $\rho$")
-    ax.set_ylabel(r"Gain over the static model (\%)")
-    ax.set_title(rf"{latex_safe(model_name)} : gain of every scenario against the load factor")
-    ax.legend()
-    ax.grid()
-    colorbar = fig.colorbar(points, ax=ax, ticks=range(1, 13))
-    colorbar.set_label(r"Month of 2025")
-
-    add_hyperparams_caption(fig, [entry for rho_label in rho_labels for entry in table[rho_label]])
-    save_figure(fig, f"gain_vs_rho_scatter_{model_name}")
+    save_figure(fig, f"gain_vs_rho_box{'' if show_outliers else '_zoom'}_{model_name}")
     return fig
 
 
 def plot_gain_vs_date(results, model_name = BATCH_NAME):
-    """ gain along the year, one curve per rho, with the price regret underneath as the opportunity the prices alone offer that day """
+    """ gain along the year, one curve per rho """
     table, rho_labels = gain_table(results)
     labels = date_labels_of(table, rho_labels)
     position = {label: index for index, label in enumerate(labels)}
     x = np.arange(len(labels))
 
-    fig, ax = plt.subplots(figsize=(14, 6), constrained_layout=True)
+    fig, ax = new_figure(14, 6)
     for index, rho_label in enumerate(rho_labels):
         ax.plot(*curve(table[rho_label], "gain", position), marker='s', markersize=4, color=RHO_COLORS[index], label=rf"$\rho={latex_safe(rho_label)}$")
-    reference = max((table[rho_label] for rho_label in rho_labels), key=len)
-    regrets = [sb.price_regret_of(entry) for entry in reference]   # what the prices alone make available that day, see simulations_bat.price_regret
-    if not np.all(np.isnan(regrets)):
-        ax.plot(x, regrets, linestyle=':', color='k', linewidth=1.6, label="Price regret")
     ax.axhline(0, color='k', linewidth=0.8)
-    ax.set_xticks(x)
-    ax.set_xticklabels([latex_safe(label) for label in labels], rotation=45)
-    ax.set_xlabel(r"Starting date")
-    ax.set_ylabel(r"Gain over the static model (\%)")
-    ax.set_title(rf"{latex_safe(model_name)} : gain along the year 2025, for each load factor")
+    ax.set_xticks(x[::DATE_TICK_STEP])
+    ax.set_xticklabels([latex_safe(label) for label in labels[::DATE_TICK_STEP]], rotation=45)
+    ax.set_xlabel(r"Date")
+    ax.set_ylabel(r"Gain vs YMP (\%)")
     ax.legend()
     ax.grid()
 
-    add_hyperparams_caption(fig, [entry for rho_label in rho_labels for entry in table[rho_label]])
     save_figure(fig, f"gain_vs_date_{model_name}")
     return fig
 
 
-def plot_cost_vs_date(results, model_name = BATCH_NAME):
-    """ overall cost of the lifecycle along the year, one color per rho, the static baseline dashed next to the dynamic one """
+def plot_cost_vs_date(results, model_name = BATCH_NAME, log_scale = True):
+    """
+        overall cost of the lifecycle along the year, one color per rho, the static baseline dashed next to the dynamic one \n
+        log_scale=True separates the four rho bands, whose costs span more than an order of magnitude ; log_scale=False keeps
+        the linear axis, where the real size of the gap between the loads shows but the lightest rho is flattened near zero.
+    """
     table, rho_labels = gain_table(results)
     labels = date_labels_of(table, rho_labels)
     position = {label: index for index, label in enumerate(labels)}
     x = np.arange(len(labels))
 
-    fig, ax = plt.subplots(figsize=(14, 6), constrained_layout=True)
+    fig, ax = new_figure(14, 6)
     for index, rho_label in enumerate(rho_labels):
         entries = table[rho_label]
         ax.plot(*curve(entries, "static_cost", position), linestyle='--', linewidth=1.1, color=RHO_COLORS[index])
+        ax.plot(*curve(entries, "best_static_cost", position), linestyle=':', linewidth=1.1, color=RHO_COLORS[index])
         ax.plot(*curve(entries, "overall_cost", position), marker='o', markersize=4, color=RHO_COLORS[index], label=rf"$\rho={latex_safe(rho_label)}$")
-    # the color says the rho and the line style says the model, otherwise the legend is 8 entries long and sits on the curves
-    style_handles = [plt.Line2D([], [], color='k', marker='o', markersize=4, label=rf"dynamic ($W={W}$)"), plt.Line2D([], [], color='k', linestyle='--', label="static")]
-    ax.set_yscale("log")   # the costs span more than an order of magnitude between the lightest and the heaviest load
-    ax.set_xticks(x)
-    ax.set_xticklabels([latex_safe(label) for label in labels], rotation=45)
-    ax.set_xlabel(r"Starting date")
+    # the color says the rho and the line style says the model, otherwise the legend is 8 entries long and sits on the curves.
+    # The dynamic model needs no entry of its own : the rho handles already show its solid line with markers
+    style_handles = [plt.Line2D([], [], color='k', linestyle='--', label="YMP"), plt.Line2D([], [], color='k', linestyle=':', label="DBMP")]
+    if log_scale:
+        ax.set_yscale("log")   # the costs span more than an order of magnitude between the lightest and the heaviest load
+    ax.set_xticks(x[::DATE_TICK_STEP])
+    ax.set_xticklabels([latex_safe(label) for label in labels[::DATE_TICK_STEP]], rotation=45)
+    ax.set_xlabel(r"Date")
     ax.set_ylabel(r"Overall cost (EUR)")
-    ax.set_title(rf"{latex_safe(model_name)} : overall cost along the year 2025, for each load factor")
     # 'outside upper center' is the only placement constrained_layout reserves room for, the others land on the title or on the curves
-    fig.legend(handles=ax.get_legend_handles_labels()[0] + style_handles, ncol=len(rho_labels) + 2, fontsize=8, loc='outside upper center')
-    ax.grid(which='both')
+    # under the axes : above, the legend and the title fight for the same strip and constrained_layout cannot separate them
+    # one row for the rho, one for the models : a third row would squeeze the axes below the height of the y label, which then gets cut.
+    # The legend fills its columns one after the other, hence the rho and the model handles interleaved
+    rho_handles = ax.get_legend_handles_labels()[0]
+    handles = [handle for pair in zip_longest(rho_handles, style_handles) for handle in pair if handle is not None]
+    fig.legend(handles=handles, ncol=max(len(rho_handles), len(style_handles)), loc='outside lower center')
+    ax.grid(which='both' if log_scale else 'major')
 
-    add_hyperparams_caption(fig, [entry for rho_label in rho_labels for entry in table[rho_label]])
-    save_figure(fig, f"cost_vs_date_{model_name}")
+    save_figure(fig, f"cost_vs_date{'' if log_scale else '_linear'}_{model_name}")
     return fig
 
 
@@ -390,49 +430,39 @@ def plot_migrations_vs_date(results, model_name = BATCH_NAME):
     position = {label: index for index, label in enumerate(labels)}
     x = np.arange(len(labels))
 
-    fig, ax = plt.subplots(figsize=(14, 6), constrained_layout=True)
+    fig, ax = new_figure(14, 6)
     bar_width = 0.8 / len(rho_labels)
     for index, rho_label in enumerate(rho_labels):
         x_rho, migrations = curve(table[rho_label], "migrations", position)
         ax.bar(np.array(x_rho) + (index - (len(rho_labels) - 1) / 2) * bar_width, migrations, width=bar_width, color=RHO_COLORS[index], label=rf"$\rho={latex_safe(rho_label)}$")
-    ax.set_xticks(x)
-    ax.set_xticklabels([latex_safe(label) for label in labels], rotation=45)
-    ax.set_xlabel(r"Starting date")
+    ax.set_xticks(x[::DATE_TICK_STEP])
+    ax.set_xticklabels([latex_safe(label) for label in labels[::DATE_TICK_STEP]], rotation=45)
+    ax.set_xlabel(r"Date")
     ax.set_ylabel(r"Number of migrations")
-    ax.set_title(rf"{latex_safe(model_name)} : migrations along the year 2025, for each load factor")
     ax.legend()
     ax.grid()
 
-    add_hyperparams_caption(fig, [entry for rho_label in rho_labels for entry in table[rho_label]])
     save_figure(fig, f"migrations_vs_date_{model_name}")
     return fig
 
 
 def plot_time_vs_rho(results, model_name = BATCH_NAME):
     """
-        average optimization duration per time slot against the load factor : this is what says whether a given rho is reachable at all
-        within TIME_LIMIT. The individual days are drawn over the bars, since one bad day is what a mean hides best.
+        average optimization duration per time slot against the load factor : how fast the solving time grows with the load is
+        the whole point, so it is four means joined by segments and nothing else.
     """
     table, rho_labels = gain_table(results)
     durations = [[entry["optim_duration"] for entry in table[rho_label]] for rho_label in rho_labels]
 
-    fig, ax = plt.subplots(figsize=(8, 5), constrained_layout=True)
+    fig, ax = new_figure(8, 5)
     x = np.arange(len(rho_labels))
-    ax.bar(x, [np.mean(d) for d in durations], yerr=[np.std(d) for d in durations], width=0.6, capsize=5, color=RHO_COLORS, alpha=0.8)
-    rng = np.random.default_rng(0)   # a fixed seed so the jitter is the same on every rerun of the figure
-    for index, d in enumerate(durations):
-        ax.scatter(index + rng.uniform(-0.18, 0.18, len(d)), d, s=14, color='k', alpha=0.45, edgecolors='none', zorder=3)
-    if max(max(d) for d in durations) > sb.TIME_LIMIT / 4:   # drawing it when nothing comes close would just flatten every bar
-        ax.axhline(sb.TIME_LIMIT, color='tab:red', linestyle='--', linewidth=1.2, label=rf"Time limit ({sb.TIME_LIMIT} s per slot)")
-        ax.legend()
+    ax.plot(x, [np.mean(d) for d in durations], marker='o', markersize=7, color='tab:blue', linewidth=1.8)
     ax.set_xticks(x)
     ax.set_xticklabels([latex_safe(label) for label in rho_labels])
     ax.set_xlabel(r"Load factor $\rho$")
     ax.set_ylabel(r"Optimization duration per time slot (s)")
-    ax.set_title(rf"{latex_safe(model_name)} : solving time against the load factor (time limit : {sb.TIME_LIMIT} s per slot)")
     ax.grid()
 
-    add_hyperparams_caption(fig, [entry for rho_label in rho_labels for entry in table[rho_label]])
     save_figure(fig, f"time_vs_rho_{model_name}")
     return fig
 
@@ -441,16 +471,17 @@ def plot_all(results, model_name = BATCH_NAME):
     """ every figure of the batch, in the order they are meant to be read """
     plot_gain_vs_rho_mean(results, model_name)
     plot_gain_vs_rho_box(results, model_name)
-    plot_gain_vs_rho_scatter(results, model_name)
+    plot_gain_vs_rho_box(results, model_name, show_outliers=False)
     plot_gain_vs_date(results, model_name)
     plot_cost_vs_date(results, model_name)
+    plot_cost_vs_date(results, model_name, log_scale=False)
     plot_migrations_vs_date(results, model_name)
     plot_time_vs_rho(results, model_name)
 
 
 if __name__ == "__main__":
     # sparse mode : the whole year 2025 sampled every SPARSE_DAY_STEP days, only those days and the ones after in the CSV
-    prices_df, days = sb.ensure_prices_csv_sparse()
+    prices_df, days = sb.ensure_prices_csv_sparse(prices_csv=PRICES_CSV, raw_prices_csv=RAW_PRICES_CSV, days=sb.regular_days(step_days=DAY_STEP))
     models = sb.ensure_load_models(RHO_LIST)   # generates the missing rho models in load_models.json
     cases = build_case_list(prices_df, days=days, models=models)
     results = run_batch(cases)

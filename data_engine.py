@@ -20,8 +20,7 @@ import pandas as pd
 from entsoe import EntsoePandasClient
 from entsoe.exceptions import NoMatchingDataError
 import networkx as nx
-from sklearn.cluster import KMeans
-from pathlib import Path 
+from pathlib import Path
 
 
 
@@ -394,6 +393,7 @@ def clusterize_graph(graph_dict, countries : list[str] = COUNTRIES.values()):
     Returns:\n
     a string to copy/paste dirctly in the json file, representing node_country as a dict with node names as keys and country names as values
     """
+    from sklearn.cluster import KMeans   # imported here and not at the top : sklearn drags scipy in, and this is the only function that needs it
     G = nx.DiGraph(graph_dict)
     pos = nx.spring_layout(G)
     node_positions = np.array([pos[node] for node in G.nodes()])
@@ -401,18 +401,36 @@ def clusterize_graph(graph_dict, countries : list[str] = COUNTRIES.values()):
     labels = kmeans.labels_
     node_country = {node: countries[labels[i]] for i, node in enumerate(G.nodes())}
     return '"node_country": ' + json.dumps(node_country) + ',\n'
+
+
+def mean_european_price(prices_csv = "energy_prices_2025_41d.csv", year = 2025):
+    df = pd.read_csv(Path("data") / prices_csv, sep=",", decimal=".", encoding="utf-8-sig", index_col="datetime", parse_dates=True)
+    df = df[df.index.year == year]
+
+    total = 0
+    for zone in df.columns:
+        for price in df[zone]:
+            total += price
+    mean = total / (len(df) * len(df.columns))
+
+    print(f"mean price over Europe in {year} : {mean:.2f} EUR/MWh")
+    return mean
+
+
+
     
 
 if __name__ == "__main__":
-    start = pd.Timestamp("2026-07-23", tz="Europe/Brussels")
-    end = pd.Timestamp("2026-07-26", tz="Europe/Brussels")
-    country_list = list(COUNTRIES.values())
+    # start = pd.Timestamp("2026-07-23", tz="Europe/Brussels")
+    # end = pd.Timestamp("2026-07-26", tz="Europe/Brussels")
+    # country_list = list(COUNTRIES.values())
 
-    model = json_parser("nobel-eu")
-    country_list = list(set(model["node_country"].values()))
+    # model = json_parser("nobel-eu")
+    # country_list = list(set(model["node_country"].values()))
 
     #fetch_energy_prices(country_list=country_list, csv_file_name="energy_prices.csv", start=start, end=end)
 
     #print(generate_virtual_graph([7]))
     #random_graph = generate_random_graph(50)
     #print(random_graph)
+    mean_european_price()

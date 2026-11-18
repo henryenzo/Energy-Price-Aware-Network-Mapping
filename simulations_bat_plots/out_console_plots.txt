@@ -1,0 +1,34 @@
+140 results read from 'batch_nobel-eu-25d-2025.pkl'
+
+===== Gain per lookahead window over the annual mean price static, over the distinct scenarios of the batch (vs BMP : over the best mean price static)
+   W     n      gain       std    median      best     worst    vs BMP    migr.  time/slot
+   1    25   35.107%   32.073%   46.263%   69.972%  -40.017%    2.617%      249      2.59s
+   5    25   35.158%   32.017%   46.263%   69.976%  -39.931%    2.693%      277      7.73s
+   9    25   36.076%   32.905%   47.834%   90.272%  -39.778%    4.071%      293     15.71s
+
+===== Gain per axis and per W (the axes are not disjoint : the baseline case belongs to all four)
+      axis  values        W=1        W=5        W=9
+  duration       4    55.236%    55.243%    62.012%
+      date      15    23.713%    23.794%    23.811%
+      hour       8    54.131%    54.134%    54.133%
+       rho       1    58.454%    58.467%    58.465%
+
+===== Starting hour, scenario by scenario (all of them on the same day, 2025-11-03)
+  W=1 : 00h = 55.62%   03h = 65.40%   06h = 69.97%   09h = 58.45%   12h = 47.96%   15h = 41.28%   18h = 40.92%   21h = 53.45%
+  W=5 : 00h = 55.62%   03h = 65.40%   06h = 69.98%   09h = 58.47%   12h = 47.96%   15h = 41.28%   18h = 40.92%   21h = 53.45%
+  W=9 : 00h = 55.62%   03h = 65.40%   06h = 69.97%   09h = 58.46%   12h = 47.96%   15h = 41.28%   18h = 40.92%   21h = 53.45%
+Figure saved as 'gain_vs_W_mean_nobel-eu-25d-2025.svg' and 'gain_vs_W_mean_nobel-eu-25d-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat_plots/plots
+Figure saved as 'gain_vs_W_box_nobel-eu-25d-2025.svg' and 'gain_vs_W_box_nobel-eu-25d-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat_plots/plots
+Figure saved as 'gain_vs_duration_nobel-eu-25d-2025.svg' and 'gain_vs_duration_nobel-eu-25d-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat_plots/plots
+Figure saved as 'gain_vs_date_nobel-eu-25d-2025.svg' and 'gain_vs_date_nobel-eu-25d-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat_plots/plots
+Figure saved as 'gain_vs_hour_nobel-eu-25d-2025.svg' and 'gain_vs_hour_nobel-eu-25d-2025.pkl' in /Users/enzohenry/Documents/Stage/Code/simulations_bat_plots/plots
+The 'rho' axis holds a single value (11%), there is no curve to draw : figure skipped
+PDF saved as 'gain_vs_W_box_nobel-eu-2025.pdf' in /Users/enzohenry/Documents/Stage/Code/Figures_bat1
+PDF saved as 'gain_vs_W_box_nobel-eu-25d-2025.pdf' in /Users/enzohenry/Documents/Stage/Code/Figures_bat1
+PDF saved as 'gain_vs_W_mean_nobel-eu-2025.pdf' in /Users/enzohenry/Documents/Stage/Code/Figures_bat1
+PDF saved as 'gain_vs_W_mean_nobel-eu-25d-2025.pdf' in /Users/enzohenry/Documents/Stage/Code/Figures_bat1
+PDF saved as 'gain_vs_date_nobel-eu-2025.pdf' in /Users/enzohenry/Documents/Stage/Code/Figures_bat1
+PDF saved as 'gain_vs_date_nobel-eu-25d-2025.pdf' in /Users/enzohenry/Documents/Stage/Code/Figures_bat1
+PDF saved as 'gain_vs_duration_nobel-eu-25d-2025.pdf' in /Users/enzohenry/Documents/Stage/Code/Figures_bat1
+PDF saved as 'gain_vs_hour_nobel-eu-2025.pdf' in /Users/enzohenry/Documents/Stage/Code/Figures_bat1
+PDF saved as 'gain_vs_hour_nobel-eu-25d-2025.pdf' in /Users/enzohenry/Documents/Stage/Code/Figures_bat1

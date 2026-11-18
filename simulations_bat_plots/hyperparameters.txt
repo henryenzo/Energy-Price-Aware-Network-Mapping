@@ -1,0 +1,100 @@
+================================================================================
+  WHY THE RHO BATCH VARIES ONLY THE DATE AND THE LOAD, AT W=1
+  Read from batch_nobel-eu-2025.pkl (simulations_bat.py), figures in ./plots
+================================================================================
+
+This first batch was never meant to measure the saving of the dynamic model. It
+was meant to decide which knobs deserve a 20 hour batch and which ones can be
+frozen. Four figures answer that.
+
+All the gains below are cumulated gains: the sum of the savings divided by the
+sum of the static costs, not the average of the daily percentages. See
+aggregate_gain in simulations_bat.py.
+
+--------------------------------------------------------------------------------
+1. W BUYS ALMOST NOTHING AND COSTS A LOT      gain_vs_W_mean, gain_vs_W_box
+--------------------------------------------------------------------------------
+
+Over the 43 distinct scenarios of the batch:
+
+        W        gain      std     median   time / time slot
+        1      3.353%    4.130%    3.282%        2.23 s
+        5      3.488%    4.174%    3.444%        6.57 s
+        9      3.483%    4.175%    3.439%       13.61 s
+
+Going from W=1 to W=5 adds 0.135 points of gain, i.e. 4% of what W=1 already
+captures, for three times the solving time. Going from W=5 to W=9 adds nothing
+at all: the gain drops by 0.005 points and the time doubles again. Scenario by
+scenario, the extra gain of W=9 over W=1 never exceeds 0.94 points and is
+sometimes negative (-0.21 points at worst).
+
+The box plots say the same thing more strongly: the three distributions are
+superimposed, same median, same quartiles, same outliers. The prices simply do
+not carry enough structure beyond half an hour of lookahead for a longer window
+to exploit.
+
+W=1 therefore keeps 96% of the achievable gain for 16% of the solving time.
+Carrying the three W through the rho batch would have multiplied the dynamic
+solving time by 10 and turned a 20 hour run into a week.
+
+--------------------------------------------------------------------------------
+2. THE DATE IS THE ONLY AXIS THAT PRODUCES A SPREAD     gain_vs_date
+--------------------------------------------------------------------------------
+
+41 days sampled over 2025, one every 9 days, all starting at 06:00 UTC. The gain
+ranges from 0% to 28.5% depending on the day alone, with no seasonal regularity
+that a few well chosen days would summarise: neighbouring samples jump from 0%
+to 20%. Whatever a batch wants to say about the dynamic model has to be averaged
+over many days or it says nothing.
+
+The three W curves are indistinguishable on all 40 days, which is the same
+conclusion as section 1, seen day by day.
+
+--------------------------------------------------------------------------------
+3. THE STARTING HOUR IS REAL BUT NOT SEPARABLE           gain_vs_hour
+--------------------------------------------------------------------------------
+
+        00:00 = 5.33%  06:00 = 6.37%  12:00 = 3.36%  18:00 = 0.02%   (W=1)
+
+The starting hour clearly matters: a lifecycle starting at 18:00 covers the night,
+when the countries price almost identically, and saves nothing. This is NOT an
+axis that was dropped because it is flat.
+
+It was dropped because it cannot be interpreted on its own here. The four points
+were all run on the same day (2025-06-30), so what they measure is the shape of
+that one day, not an hour effect that would hold over the year. Separating the
+two would mean crossing the hour with the date, i.e. a batch four times bigger,
+to re-measure an intra-day pattern that is not the object of the study.
+
+The rho batch therefore fixes a single daytime start, 09:00 UTC, so that every
+scenario sits in the part of the day where there is something to gain and the
+load stays the only thing that varies.
+
+--------------------------------------------------------------------------------
+4. WHAT THIS BATCH DOES NOT SAY
+--------------------------------------------------------------------------------
+
+The duration and rho axes hold a single value each, N=24 time slots and
+rho=11%: DURATIONS and RHO_LIST were both set to one element for this run. No
+curve can be drawn for them and simulations_bat_plots.py skips those two
+figures.
+
+So this batch gives no evidence at all about the duration. N=24 is carried over
+to the rho batch as a working assumption, not as a measured result, and it
+remains the obvious axis to explore next.
+
+The load factor is not frozen on this evidence either. It is precisely what the
+rho batch was built to measure, which is why it is the one axis this batch could
+not settle and the one that became a dimension of the next.
+
+--------------------------------------------------------------------------------
+CONCLUSION
+--------------------------------------------------------------------------------
+
+Freeze W at 1 (measured: longer windows add under 4% of gain for up to 6x the
+time). Freeze the starting hour at a daytime value (not because it is flat, but
+because it is confounded with the date here). Keep the date, which is the only
+source of spread. Add rho, which this batch never varied.
+
+That is the (rho x date) grid of simulations_bat_rho.py: 4 rho x 41 days = 164
+scenarios, each run at W=0 and W=1.
