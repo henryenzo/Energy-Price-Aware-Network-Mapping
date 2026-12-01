@@ -2,6 +2,7 @@
 
 # credentials 
 api_token
+electricitymaps_api_key
 
 # python 
 __pycache__/
@@ -27,3 +28,6 @@ trace_energy_prices.py
 pkl_to_svg.py
 data/europe_outline.json
 data/energy_prices_nobel-eu_*.csv
+
+# raw Electricity Maps answers, cache of Carbon-aware/fetch_carbon_data.py (11 MB per 2 days)
+Carbon-aware/*/raw/
