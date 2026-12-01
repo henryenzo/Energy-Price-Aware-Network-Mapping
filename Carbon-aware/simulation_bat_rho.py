@@ -28,7 +28,7 @@ import requests
 
 from optimiser import ROOT, HOMOGENEITY, CARBON_ZONE_OVERRIDE, json_parser
 from fetch_carbon_data import ZONES, get_api_key, fetch_range, scalar_series, save_csv
-from simulation import (HERE, MODEL_FILE, RESULTS_DIR, run_case, read_csv, rho_of, rho_label, rho_colors, W_short_label,
+from simulation import (HERE, MODEL_FILE, RESULTS_DIR, run_case, read_csv, rho_of, rho_label, rho_colors, W_short_label, zone_colors, stack_zone_shares,
                         new_figure, compact_legend, latex_safe, save_figure)
 
 
@@ -223,7 +223,7 @@ def relative_frame(results, W=1):
     df = results_frame(results)
     rejected = rejected_days(df)
     if rejected:
-        print_out(f"days rejected from the statistics (price-only static cost < {MIN_STATIC_COST} EUR) : {sorted(rejected)}")
+        print(f"days rejected from the statistics (price-only static cost < {MIN_STATIC_COST} EUR) : {sorted(rejected)}")
     df = df[~df["date"].isin(rejected)]
     keys = ["model_name", "date", "eta"]
     runs = df[df["W"] == W].set_index(keys)
@@ -243,7 +243,7 @@ def summary_table(results, W=1):
     """ mean and standard deviation over the days of relative_frame, one row per (rho, eta) """
     rel = relative_frame(results, W).sort_values(["rho", "eta"], ascending=[True, False])
     metrics = ["bill vs eta=1 (%)", "emissions vs eta=1 (%)", GAIN, "migrations"]
-    print_out(f"days averaged per rho : {rel.groupby('rho_label', sort=False)['date'].nunique().to_dict()}")
+    print(f"days averaged per rho : {rel.groupby('rho_label', sort=False)['date'].nunique().to_dict()}")
     return rel.groupby(["rho_label", "eta"], sort=False)[metrics].agg(["mean", "std"])
 
 
@@ -334,14 +334,9 @@ def plot_batch_baselines(results, figname="batch_baselines_rho"):
     return fig
 
 
-def plot_batch_gain(results, W=1, figname="batch_gain_rho"):
-    """
-        distribution over the days of the gain of W on the blended cost over the daily best mean static of the same eta, one
-        box per (eta, rho). The static reference changes with eta on purpose : it is the best fixed placement for the very
-        objective W minimizes, DBMP at eta=1 (the reference of the price batch) and DBMCI at eta=0
-    """
+def plot_batch_box(results, column, ylabel, figname, W=1):
+    """ distribution over the days of one column of relative_frame for W, one box per (eta, rho) : median line, mean diamond, whiskers at 1.5 IQR, outliers hidden """
     rel = relative_frame(results, W)
-    column = GAIN
     model_names = list(dict.fromkeys(rel.sort_values("rho")["model_name"]))
     eta_list = sorted(rel["eta"].unique(), reverse=True)
     colors = rho_colors(model_names)
@@ -357,11 +352,95 @@ def plot_batch_gain(results, W=1, figname="batch_gain_rho"):
     ax.axhline(0, color='k', linewidth=0.8)
     ax.set_xticks(range(len(eta_list)))
     ax.set_xticklabels([rf"$\eta={eta:g}$" for eta in eta_list])
-    ax.set_ylabel(rf"Gain of {W_short_label(W)} over the daily best static (\%)")
+    ax.set_ylabel(ylabel)
     ax.grid(axis='y', alpha=0.4)
     compact_legend(fig, [Patch(facecolor=colors[model_name], label=rf"$\rho={latex_safe(rho_label(model_name))}$") for model_name in model_names])
     save_figure(fig, figname, "batch")
     return fig
+
+
+def plot_batch_gain(results, W=1, figname="batch_gain_rho"):
+    """
+        distribution over the days of the gain of W on the blended cost over the daily best mean static of the same eta. The
+        static reference changes with eta on purpose : it is the best fixed placement for the very objective W minimizes,
+        DBMP at eta=1 (the reference of the price batch) and DBMCI at eta=0
+    """
+    return plot_batch_box(results, GAIN, rf"Gain of {W_short_label(W)} over DBM (\%)", figname, W)
+
+
+def plot_batch_vs_date(results, eta=0.5, W=1, figname=None):
+    """
+        the bill and the emissions of W at one eta relative to its price-only run of the same day, day by day over 2025, one
+        curve per rho : where the year sits behind the means. Two panels sharing the date axis rather than a twin axis
+    """
+    rel = relative_frame(results, W)
+    rel = rel[rel["eta"] == eta]
+    dates = sorted(rel["date"].unique())
+    model_names = list(dict.fromkeys(rel.sort_values("rho")["model_name"]))
+    colors = rho_colors(model_names)
+    fig, axes = new_figure(16, 9, 2, 1, sharex=True)
+    for ax, column, ylabel in zip(axes, ("bill vs eta=1 (%)", "emissions vs eta=1 (%)"), (r"Bill vs $\eta=1$ (\%)", r"Emissions vs $\eta=1$ (\%)")):
+        for model_name in model_names:
+            series = rel[rel["model_name"] == model_name].set_index("date")[column].reindex(dates)
+            ax.plot(range(len(dates)), series.values, marker='o', markersize=4, linewidth=1.6, color=colors[model_name], label=rf"$\rho={latex_safe(rho_label(model_name))}$")
+        ax.axhline(0, color='k', linewidth=0.8)
+        ax.set_ylabel(ylabel)
+        ax.grid(alpha=0.4)
+    axes[-1].set_xticks(range(len(dates))[::2])     # one date label out of two, as DATE_TICK_STEP in simulations_bat_rho
+    axes[-1].set_xticklabels([pd.Timestamp(date).strftime("%d/%m") for date in dates][::2], rotation=45, ha='right')
+    compact_legend(fig, axes[0].get_legend_handles_labels()[0])
+    save_figure(fig, figname or f"batch_vs_date_eta{eta:g}".replace(".", ""), "batch")
+    return fig
+
+
+def batch_zone_shares(results, model_name, W=1):
+    """ share (%) of the VNF-slots hosted in each zone over the 41 days, for every eta of W : rows are zones, columns are eta's (decreasing) """
+    shares = {}
+    for eta in sorted({result["eta"] for result in results}, reverse=True):
+        slots = Counter()
+        for result in results:
+            if result["model_name"] == model_name and result["W"] == W and result["eta"] == eta:
+                slots.update(result["zone_slots"])
+        if slots:
+            total = sum(slots.values())
+            shares[eta] = {zone: 100 * count / total for zone, count in slots.items()}
+    return pd.DataFrame(shares).fillna(0)
+
+
+def plot_batch_zone_occupancy(results, W=1, figname="batch_zone_occupancy_rho"):
+    """ simulation.plot_rho_zone_occupancy over the whole batch : where the VNFs of W spend their time across the 41 days, for every eta and rho """
+    model_names = sorted({result["model_name"] for result in results}, key=rho_of)
+    colors = zone_colors()
+    fig, axes = new_figure(18, 6.5, 1, len(model_names), sharey=True)
+    handles = {}
+    for ax, model_name in zip(np.atleast_1d(axes), model_names):
+        shares = batch_zone_shares(results, model_name, W)
+        stack_zone_shares(ax, shares, colors)
+        ax.set_xticklabels([f"{eta:g}" for eta in shares.columns])
+        ax.set_xlabel(r"$\eta$")
+        ax.set_title(rf"$\rho={latex_safe(rho_label(model_name))}$")
+        handles.update(zip(ax.get_legend_handles_labels()[1], ax.get_legend_handles_labels()[0]))
+    np.atleast_1d(axes)[0].set_ylabel(r"Share of the VNF-slots (\%)")
+    compact_legend(fig, [handles[latex_safe(zone)] for zone in colors if latex_safe(zone) in handles])
+    save_figure(fig, figname, "batch")
+    return fig
+
+
+def duration_table(results):
+    """ mean computation time of one run (s), per rho and kind of run, the runs of RUNS only """
+    labels = [run_label(W, eta) for W, eta in RUNS]
+    df = pd.DataFrame([{"rho": result["rho"], "rho_label": result["rho_label"], "run": run_label(result["W"], result["eta"]), "s": result["optim_duration"] * result["N"]} for result in results])
+    df = df[df["run"].isin(labels)]
+    table = df.pivot_table(index=["rho", "rho_label"], columns="run", values="s", aggfunc="mean").droplevel("rho")[labels]
+    table["one scenario (min)"] = table[labels].sum(axis=1) / 60
+    table["41 days (h)"] = df.groupby("rho_label")["s"].sum() / 3600
+    return table
+
+
+def mean_std(table):
+    """ a table of agg(["mean", "std"]) columns turned into readable "mean ± std" strings, one column per metric """
+    return pd.DataFrame({metric: [f"{mean:.2f} ± {std:.2f}" for mean, std in zip(table[(metric, "mean")], table[(metric, "std")])]
+                         for metric in dict.fromkeys(table.columns.get_level_values(0))}, index=table.index)
 
 
 if __name__ == "__main__":
