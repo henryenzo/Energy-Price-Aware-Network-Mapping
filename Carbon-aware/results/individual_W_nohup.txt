@@ -1,0 +1,84 @@
+----- nobel-eu-8SFC (rho = 11%)
+15 of the 35 runs already in individual_W.pkl, 20 to go
+[1/20] eta=1, W=2 ... bill 2.5197 EUR, emissions 5.236 kgCO2eq, 112 migrations, 1.9 s/slot, worst MIP gap 0.00 %
+[2/20] eta=0.75, W=2 ... bill 2.5298 EUR, emissions 4.965 kgCO2eq, 160 migrations, 2.0 s/slot, worst MIP gap 0.00 %
+[3/20] eta=0.5, W=2 ... bill 2.5742 EUR, emissions 4.516 kgCO2eq, 32 migrations, 2.0 s/slot, worst MIP gap 0.01 %
+[4/20] eta=0.25, W=2 ... bill 2.5718 EUR, emissions 4.514 kgCO2eq, 32 migrations, 2.0 s/slot, worst MIP gap 0.00 %
+[5/20] eta=0, W=2 ... bill 2.7468 EUR, emissions 4.467 kgCO2eq, 0 migrations, 1.8 s/slot, worst MIP gap 0.00 %
+[6/20] eta=1, W=3 ... bill 2.5190 EUR, emissions 5.449 kgCO2eq, 128 migrations, 2.6 s/slot, worst MIP gap 0.00 %
+[7/20] eta=0.75, W=3 ... bill 2.5315 EUR, emissions 4.930 kgCO2eq, 160 migrations, 3.1 s/slot, worst MIP gap 0.00 %
+[8/20] eta=0.5, W=3 ... bill 2.5718 EUR, emissions 4.514 kgCO2eq, 32 migrations, 3.1 s/slot, worst MIP gap 0.01 %
+[9/20] eta=0.25, W=3 ... bill 2.5718 EUR, emissions 4.514 kgCO2eq, 32 migrations, 3.0 s/slot, worst MIP gap 0.00 %
+[10/20] eta=0, W=3 ... bill 2.7468 EUR, emissions 4.467 kgCO2eq, 0 migrations, 2.6 s/slot, worst MIP gap 0.01 %
+[11/20] eta=1, W=4 ... bill 2.5190 EUR, emissions 5.447 kgCO2eq, 128 migrations, 3.6 s/slot, worst MIP gap 0.00 %
+[12/20] eta=0.75, W=4 ... bill 2.5336 EUR, emissions 4.895 kgCO2eq, 160 migrations, 4.1 s/slot, worst MIP gap 0.00 %
+[13/20] eta=0.5, W=4 ... bill 2.5718 EUR, emissions 4.514 kgCO2eq, 32 migrations, 6.8 s/slot, worst MIP gap 0.00 %
+[14/20] eta=0.25, W=4 ... bill 2.5718 EUR, emissions 4.514 kgCO2eq, 32 migrations, 4.9 s/slot, worst MIP gap 0.00 %
+[15/20] eta=0, W=4 ... bill 2.7468 EUR, emissions 4.467 kgCO2eq, 0 migrations, 3.8 s/slot, worst MIP gap 0.01 %
+[16/20] eta=1, W=5 ... bill 2.5190 EUR, emissions 5.447 kgCO2eq, 128 migrations, 5.5 s/slot, worst MIP gap 0.00 %
+[17/20] eta=0.75, W=5 ... bill 2.5369 EUR, emissions 4.840 kgCO2eq, 144 migrations, 6.4 s/slot, worst MIP gap 0.00 %
+[18/20] eta=0.5, W=5 ... bill 2.5718 EUR, emissions 4.514 kgCO2eq, 32 migrations, 5.8 s/slot, worst MIP gap 0.00 %
+[19/20] eta=0.25, W=5 ... bill 2.5718 EUR, emissions 4.514 kgCO2eq, 32 migrations, 6.7 s/slot, worst MIP gap 0.00 %
+[20/20] eta=0, W=5 ... bill 2.7468 EUR, emissions 4.467 kgCO2eq, 0 migrations, 4.3 s/slot, worst MIP gap 0.00 %
+----- nobel-eu-18SFC (rho = 24%)
+15 of the 35 runs already in individual_W.pkl, 20 to go
+[1/20] eta=1, W=2 ... bill 4.8241 EUR, emissions 9.995 kgCO2eq, 176 migrations, 6.0 s/slot, worst MIP gap 0.01 %
+[2/20] eta=0.75, W=2 ... bill 4.8452 EUR, emissions 8.832 kgCO2eq, 141 migrations, 7.2 s/slot, worst MIP gap 0.00 %
+[3/20] eta=0.5, W=2 ... bill 4.8955 EUR, emissions 8.497 kgCO2eq, 128 migrations, 6.7 s/slot, worst MIP gap 0.01 %
+[4/20] eta=0.25, W=2 ... bill 5.1450 EUR, emissions 7.829 kgCO2eq, 36 migrations, 6.9 s/slot, worst MIP gap 0.00 %
+[5/20] eta=0, W=2 ... bill 5.3241 EUR, emissions 7.666 kgCO2eq, 0 migrations, 7.8 s/slot, worst MIP gap 0.00 %
+[6/20] eta=1, W=3 ... bill 4.8210 EUR, emissions 10.101 kgCO2eq, 164 migrations, 18.6 s/slot, worst MIP gap 0.00 %
+[7/20] eta=0.75, W=3 ... bill 4.8464 EUR, emissions 8.819 kgCO2eq, 140 migrations, 22.5 s/slot, worst MIP gap 0.00 %
+[8/20] eta=0.5, W=3 ... bill 4.8931 EUR, emissions 8.503 kgCO2eq, 126 migrations, 20.4 s/slot, worst MIP gap 0.00 %
+[9/20] eta=0.25, W=3 ... bill 5.1299 EUR, emissions 7.852 kgCO2eq, 44 migrations, 38.5 s/slot, worst MIP gap 0.02 %
+[10/20] eta=0, W=3 ... bill 5.3241 EUR, emissions 7.666 kgCO2eq, 0 migrations, 27.4 s/slot, worst MIP gap 0.00 %
+[11/20] eta=1, W=4 ... bill 4.8210 EUR, emissions 10.101 kgCO2eq, 163 migrations, 59.3 s/slot, worst MIP gap 0.15 %
+[12/20] eta=0.75, W=4 ... bill 4.8485 EUR, emissions 8.787 kgCO2eq, 124 migrations, 84.9 s/slot, worst MIP gap 0.03 %
+[13/20] eta=0.5, W=4 ... bill 4.8864 EUR, emissions 8.542 kgCO2eq, 128 migrations, 79.9 s/slot, worst MIP gap 0.10 %
+[14/20] eta=0.25, W=4 ... bill 5.1420 EUR, emissions 7.835 kgCO2eq, 36 migrations, 87.3 s/slot, worst MIP gap 0.22 %
+[15/20] eta=0, W=4 ... bill 5.3241 EUR, emissions 7.666 kgCO2eq, 0 migrations, 65.8 s/slot, worst MIP gap 0.00 %
+[16/20] eta=1, W=5 ... bill 4.8211 EUR, emissions 10.101 kgCO2eq, 165 migrations, 140.1 s/slot, worst MIP gap 0.28 %
+[17/20] eta=0.75, W=5 ... bill 4.8487 EUR, emissions 8.785 kgCO2eq, 124 migrations, 144.0 s/slot, worst MIP gap 0.08 %
+[18/20] eta=0.5, W=5 ... bill 4.8854 EUR, emissions 8.547 kgCO2eq, 126 migrations, 150.7 s/slot, worst MIP gap 0.08 %
+[19/20] eta=0.25, W=5 ... bill 5.1420 EUR, emissions 7.835 kgCO2eq, 36 migrations, 179.5 s/slot, worst MIP gap 0.19 %
+[20/20] eta=0, W=5 ... bill 5.3241 EUR, emissions 7.666 kgCO2eq, 0 migrations, 186.9 s/slot, worst MIP gap 0.00 %
+----- nobel-eu-37SFC (rho = 50%)
+15 of the 35 runs already in individual_W.pkl, 20 to go
+[1/20] eta=1, W=2 ... bill 8.4335 EUR, emissions 17.338 kgCO2eq, 214 migrations, 20.4 s/slot, worst MIP gap 0.01 %
+[2/20] eta=0.75, W=2 ... bill 8.4679 EUR, emissions 15.633 kgCO2eq, 128 migrations, 42.2 s/slot, worst MIP gap 0.01 %
+[3/20] eta=0.5, W=2 ... bill 8.6865 EUR, emissions 13.505 kgCO2eq, 66 migrations, 38.1 s/slot, worst MIP gap 0.01 %
+[4/20] eta=0.25, W=2 ... bill 8.7874 EUR, emissions 13.126 kgCO2eq, 82 migrations, 35.9 s/slot, worst MIP gap 0.01 %
+[5/20] eta=0, W=2 ... bill 8.8684 EUR, emissions 13.033 kgCO2eq, 54 migrations, 72.3 s/slot, worst MIP gap 0.01 %
+[6/20] eta=1, W=3 ... bill 8.4288 EUR, emissions 17.229 kgCO2eq, 201 migrations, 162.4 s/slot, worst MIP gap 0.79 %
+[7/20] eta=0.75, W=3 ... bill 8.4842 EUR, emissions 15.450 kgCO2eq, 131 migrations, 188.9 s/slot, worst MIP gap 2.57 %
+[8/20] eta=0.5, W=3 ... bill 8.6886 EUR, emissions 13.581 kgCO2eq, 105 migrations, 216.8 s/slot, worst MIP gap 3.42 %
+[9/20] eta=0.25, W=3 ... bill 8.7931 EUR, emissions 13.124 kgCO2eq, 91 migrations, 204.6 s/slot, worst MIP gap 1.14 %
+[10/20] eta=0, W=3 ... bill 8.9373 EUR, emissions 13.429 kgCO2eq, 263 migrations, 274.8 s/slot, worst MIP gap 39.19 %
+[11/20] eta=1, W=4 ... bill 8.6762 EUR, emissions 17.737 kgCO2eq, 515 migrations, 306.5 s/slot, worst MIP gap 17.70 %
+[12/20] eta=0.75, W=4 ... bill 8.8378 EUR, emissions 15.860 kgCO2eq, 844 migrations, 313.1 s/slot, worst MIP gap 23.69 %
+[13/20] eta=0.5, W=4 ... bill 8.7649 EUR, emissions 13.925 kgCO2eq, 240 migrations, 317.4 s/slot, worst MIP gap 21.26 %
+[14/20] eta=0.25, W=4 ... bill 8.8221 EUR, emissions 13.093 kgCO2eq, 178 migrations, 315.7 s/slot, worst MIP gap 1.27 %
+[15/20] eta=0, W=4 ... bill 8.8958 EUR, emissions 13.072 kgCO2eq, 161 migrations, 313.3 s/slot, worst MIP gap 2.23 %
+[16/20] eta=1, W=5 ... bill 9.1322 EUR, emissions 19.091 kgCO2eq, 774 migrations, 315.2 s/slot, worst MIP gap 22.01 %
+[17/20] eta=0.75, W=5 ... bill 9.6313 EUR, emissions 19.357 kgCO2eq, 992 migrations, 315.3 s/slot, worst MIP gap 26.06 %
+[18/20] eta=0.5, W=5 ... bill 10.1251 EUR, emissions 21.073 kgCO2eq, 458 migrations, 315.3 s/slot, worst MIP gap 28.01 %
+[19/20] eta=0.25, W=5 ... bill 9.7304 EUR, emissions 18.492 kgCO2eq, 1052 migrations, 315.2 s/slot, worst MIP gap 66.89 %
+[20/20] eta=0, W=5 ... bill 10.3698 EUR, emissions 22.291 kgCO2eq, 2 migrations, 315.3 s/slot, worst MIP gap 66.16 %
+----- nobel-eu-56SFC (rho = 75%)
+15 of the 35 runs already in individual_W.pkl, 20 to go
+[1/20] eta=1, W=2 ... bill 12.3494 EUR, emissions 25.300 kgCO2eq, 162 migrations, 86.2 s/slot, worst MIP gap 12.04 %
+[2/20] eta=0.75, W=2 ... bill 12.3181 EUR, emissions 23.294 kgCO2eq, 65 migrations, 51.1 s/slot, worst MIP gap 0.00 %
+[3/20] eta=0.5, W=2 ... bill 12.3986 EUR, emissions 22.812 kgCO2eq, 72 migrations, 64.0 s/slot, worst MIP gap 0.71 %
+[4/20] eta=0.25, W=2 ... bill 12.5903 EUR, emissions 22.137 kgCO2eq, 63 migrations, 67.0 s/slot, worst MIP gap 0.57 %
+[5/20] eta=0, W=2 ... bill 13.0771 EUR, emissions 22.007 kgCO2eq, 88 migrations, 179.3 s/slot, worst MIP gap 0.21 %
+[6/20] eta=1, W=3 ... bill 12.6483 EUR, emissions 26.069 kgCO2eq, 558 migrations, 221.2 s/slot, worst MIP gap 17.86 %
+[7/20] eta=0.75, W=3 ... bill 12.4827 EUR, emissions 23.907 kgCO2eq, 466 migrations, 246.4 s/slot, worst MIP gap 19.32 %
+[8/20] eta=0.5, W=3 ... bill 12.4902 EUR, emissions 23.131 kgCO2eq, 162 migrations, 220.6 s/slot, worst MIP gap 18.19 %
+[9/20] eta=0.25, W=3 ... bill 12.5997 EUR, emissions 22.659 kgCO2eq, 119 migrations, 167.2 s/slot, worst MIP gap 24.33 %
+[10/20] eta=0, W=3 ... bill 13.0823 EUR, emissions 22.507 kgCO2eq, 224 migrations, 295.6 s/slot, worst MIP gap 76.57 %
+[11/20] eta=1, W=4 ... bill 13.0782 EUR, emissions 27.385 kgCO2eq, 628 migrations, 319.2 s/slot, worst MIP gap 17.18 %
+[12/20] eta=0.75, W=4 ... bill 12.7484 EUR, emissions 25.851 kgCO2eq, 341 migrations, 317.8 s/slot, worst MIP gap 19.06 %
+[13/20] eta=0.5, W=4 ... bill 14.1398 EUR, emissions 31.651 kgCO2eq, 444 migrations, 319.2 s/slot, worst MIP gap 22.23 %
+[14/20] eta=0.25, W=4 ... bill 14.2045 EUR, emissions 30.772 kgCO2eq, 518 migrations, 319.2 s/slot, worst MIP gap 27.36 %
+[15/20] eta=0, W=4 ... bill 13.2660 EUR, emissions 23.438 kgCO2eq, 330 migrations, 319.3 s/slot, worst MIP gap 76.65 %
+[16/20] eta=1, W=5 ... 

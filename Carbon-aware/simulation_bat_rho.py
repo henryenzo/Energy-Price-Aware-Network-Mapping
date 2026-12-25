@@ -28,7 +28,7 @@ import requests
 
 from optimiser import ROOT, HOMOGENEITY, CARBON_ZONE_OVERRIDE, json_parser
 from fetch_carbon_data import ZONES, get_api_key, fetch_range, scalar_series, save_csv
-from simulation import (HERE, MODEL_FILE, RESULTS_DIR, run_case, read_csv, rho_of, rho_label, rho_colors, W_short_label, zone_colors, stack_zone_shares,
+from simulation import (HERE, MODEL_FILE, RESULTS_DIR, run_case, read_csv, rho_of, rho_label, rho_colors, W_short_label, zone_colors, stack_zone_shares, eta_colors,
                         new_figure, compact_legend, latex_safe, save_figure)
 
 
@@ -355,6 +355,68 @@ def plot_batch_box(results, column, ylabel, figname, W=1):
     ax.set_ylabel(ylabel)
     ax.grid(axis='y', alpha=0.4)
     compact_legend(fig, [Patch(facecolor=colors[model_name], label=rf"$\rho={latex_safe(rho_label(model_name))}$") for model_name in model_names])
+    save_figure(fig, figname, "batch")
+    return fig
+
+
+def reduction_vs_ymci(results, W=1):
+    """
+        emissions reduction (%, > 0 = fewer emissions) of DBMCI and of W at every eta against YMCI of the same rho and day,
+        i.e. against the emissions of a placement accounted with the yearly mean carbon intensity of Europe.\n
+        Returns: (means, stds), one row per rho, one column per run
+    """
+    df = versus_reference(results, reference=(-2, 1))
+    df["reduction"] = -df["emissions vs ref (%)"]
+    eta_list = sorted(df.loc[df["W"] == W, "eta"].unique(), reverse=True)
+    columns = ["DBMCI"] + [run_label(W, eta) for eta in eta_list]
+    df = df[df["label"].isin(columns)].sort_values("rho")
+    grouped = df.groupby(["rho_label", "label"], sort=False)["reduction"]
+    return grouped.mean().unstack("label")[columns], grouped.std().unstack("label")[columns]
+
+
+def plot_batch_vs_ymci(results, W=1, figname="batch_reduction_vs_ymci"):
+    """
+        emissions reduction against YMCI as a function of eta, one colour per rho : W in solid lines with markers, DBMCI
+        (independent of eta) as a dashed horizontal line of the same colour. Means over the days
+    """
+    means, _ = reduction_vs_ymci(results, W)
+    model_names = sorted({result["model_name"] for result in results}, key=rho_of)
+    colors = rho_colors(model_names)
+    dynamic = [column for column in means.columns if column != "DBMCI"]
+    eta_list = [float(column.split("=")[-1]) for column in dynamic]
+    fig, ax = new_figure(10, 6.5)
+    for model_name in model_names:
+        row = means.loc[rho_label(model_name)]
+        ax.plot(eta_list, row[dynamic].values, marker='o', markersize=8, linewidth=2, color=colors[model_name], label=rf"$\rho={latex_safe(rho_label(model_name))}$")
+        ax.axhline(row["DBMCI"], color=colors[model_name], linestyle='--', linewidth=1.5)
+    ax.set_xticks(eta_list)
+    ax.invert_xaxis()     # from the price-only run to the carbon-only one, as on every other figure
+    ax.set_xlabel(r"$\eta$ (weight of the price)")
+    ax.set_ylabel(r"Emissions reduction vs YMCI (\%)")
+    ax.grid(alpha=0.4)
+    handles = ax.get_legend_handles_labels()[0]
+    handles += [plt.Line2D([], [], color='k', linewidth=2, marker='o', label=rf"{W_short_label(W)}"), plt.Line2D([], [], color='k', linestyle='--', linewidth=1.5, label="DBMCI")]
+    compact_legend(fig, handles)
+    save_figure(fig, figname, "batch")
+    return fig
+
+
+def plot_batch_vs_ymci_rho(results, W=1, figname="batch_reduction_vs_ymci_rho"):
+    """ plot_batch_vs_ymci the other way round : rho on the x axis, one curve per eta of W (one single hue, darker = more carbon) and DBMCI dashed """
+    means, _ = reduction_vs_ymci(results, W)
+    dynamic = [column for column in means.columns if column != "DBMCI"]
+    colors = eta_colors([float(column.split("=")[-1]) for column in dynamic])
+    x = np.arange(len(means.index))
+    fig, ax = new_figure(10, 6.5)
+    for column in dynamic:
+        eta = float(column.split("=")[-1])
+        ax.plot(x, means[column].values, marker='o', markersize=8, linewidth=2, color=colors[eta], label=rf"{W_short_label(W)}, $\eta={eta:g}$")
+    ax.plot(x, means["DBMCI"].values, marker='^', markersize=9, linewidth=1.8, linestyle='--', color='0.3', label="DBMCI")
+    ax.set_xticks(x)
+    ax.set_xticklabels([rf"$\rho={latex_safe(label)}$" for label in means.index])
+    ax.set_ylabel(r"Emissions reduction vs YMCI (\%)")
+    ax.grid(alpha=0.4)
+    compact_legend(fig, ax.get_legend_handles_labels()[0])
     save_figure(fig, figname, "batch")
     return fig
 

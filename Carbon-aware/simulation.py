@@ -1,7 +1,8 @@
 """
     Carbon-aware clone of simulations.py : runs the individual scenario for several weights eta of the price in the blended
-    signal eta * price + (1 - eta) * carbon_intensity * homogeneity (see optimiser.py), for W=1 against the two static
-    baselines, and for the load factors rho of simulations_bat_rho.py (one model of load_models.json per rho).
+    signal eta * price + (1 - eta) * carbon_intensity * homogeneity (see optimiser.py), for W=1 against the static
+    baselines of the batch (BP@D / BCI@D, DBMP / DBMCI, YMP / YMCI, see BASELINES), and for the load factors rho of
+    simulations_bat_rho.py (one model of load_models.json per rho).
 
     Every run is appended to a pickle as soon as it ends, so an interrupted campaign resumes where it stopped, and the
     figures can be redrawn without solving anything. The figures are made to be called from simulation_eta.ipynb, which
@@ -33,23 +34,37 @@ DATE_TICK_STEP = 2  # one time label out of two
 HERE = Path(__file__).resolve().parent
 MODEL_FILE = ROOT / "load_models.json"     # where the generated rho models live, same file as the batch
 TIME_LIMIT = 300 # s, same as the batches : at rho = 75 % a few W=1 solves reach it (worst gap 17 % in simulations_bat_rho), it is 1200 s in simulations.py
+MIP_GAP = None   # relative gap at which Gurobi stops, None keeps its default (0.01 %). Changed by simulation_W.py for the long windows
+RELAXED = False  # integrality on w=0 only (see optimiser.NetworkMapping), as optim_relaxed.py in the price-only simulations
 FIGURES_DIR = HERE / "figures"             # not plots/, which the .gitignore of the repository excludes everywhere
 RESULTS_DIR = HERE / "results"
 
 
 def W_label(W):
     """ same names as in simulations.py. With eta < 1 the static baselines pick the best blended signal instead of the best price, the acronyms are kept so that the figures read like the price-only ones """
-    return {-1: r"Best price at deployment", 0: r"Daily best mean price"}.get(W, rf"$W={W}$")
+    return {-2: r"Yearly mean price / CI", -1: r"Best price at deployment", 0: r"Daily best mean price"}.get(W, rf"$W={W}$")
 
 
 def W_short_label(W):
-    """ BP@D = Best price at deployment, DBMP = Daily best mean price """
-    return {-1: r"BP@D", 0: r"DBMP"}.get(W, rf"$W={W}$")
+    """ BP@D = Best price at deployment, DBMP = Daily best mean price, YMP / YMCI = Yearly mean price / carbon intensity """
+    return {-2: r"YMP / YMCI", -1: r"BP@D", 0: r"DBMP"}.get(W, rf"$W={W}$")
 
 
 def W_text_label(W):
     """ W_short_label without LaTeX, for the tables """
-    return {-1: "BP@D", 0: "DBMP"}.get(W, f"W={W}")
+    return {-2: "YMP/YMCI", -1: "BP@D", 0: "DBMP"}.get(W, f"W={W}")
+
+
+# the static baselines of simulation_bat_rho (STATIC_LABELS there) as (W, eta) runs : the price ones at eta=1, their carbon
+# twins at eta=0. YMP / YMCI (W=-2) is run at eta=1 only, its uniform signal makes the placement independent of eta
+BASELINES = {"BP@D": (-1, 1), "BCI@D": (-1, 0), "DBMP": (0, 1), "DBMCI": (0, 0), "YMP/YMCI": (-2, 1)}
+BASELINE_COLORS = {"BP@D": "#2a78d6", "YMP/YMCI": "#eb6834", "BCI@D": "#1baf7a", "DBMCI": "#eda100"}   # same as BASELINE_SERIES of simulation_bat_rho
+BASELINE_TEX = {"BP@D": r"BP@D", "BCI@D": r"BCI@D", "DBMP": r"DBMP", "DBMCI": r"DBMCI", "YMP/YMCI": r"YMP / YMCI"}
+
+
+def curve_W(W_list):
+    """ the W's drawn as one curve over the eta's : YMP / YMCI has a single run, and its bill and emissions are those of a flat yearly tariff and emission factor """
+    return [W for W in W_list if W >= -1]
 
 
 # -------------------------------------------------------------------------------------------------------------------
@@ -134,7 +149,7 @@ def W_styles(W_list):
     """
     dynamic_W = [W for W in W_list if W > 0]
     dynamic_colors = plt.cm.viridis(np.linspace(0.15, 0.75, max(len(dynamic_W), 1)))
-    static_colors = {-1: '0.6', 0: '0.25'}
+    static_colors = {-2: '0.8', -1: '0.6', 0: '0.25'}
     return {W: dict(color=static_colors[W], linestyle='--') if W <= 0 else dict(color=dynamic_colors[dynamic_W.index(W)], linestyle='-') for W in W_list}
 
 
@@ -213,8 +228,10 @@ def run_case(model_name, W, eta, N, time_stride, offset, prices_csv, carbon_csv,
     """
     model = json_parser(model_name, MODEL_FILE)
     network_mapping = NetworkMapping(model, W=W, S=1, N=N, time_stride=time_stride, offset=offset, prices_csv=prices_csv,
-                                     carbon_csv=carbon_csv, eta=eta, homogeneity=homogeneity, time_limit=TIME_LIMIT)
+                                     carbon_csv=carbon_csv, eta=eta, homogeneity=homogeneity, time_limit=TIME_LIMIT, relaxed=RELAXED)
     network_mapping.plot_graph = lambda *args, **kwargs: None   # as in simulations_bat.run_case : one svg per slot and per run, overwritten by the next run anyway
+    if MIP_GAP is not None:
+        network_mapping.gpmodel.Params.MIPGap = MIP_GAP
     start_time = time.time()
     network_mapping.run()
     duration = time.time() - start_time
@@ -232,6 +249,7 @@ def run_case(model_name, W, eta, N, time_stride, offset, prices_csv, carbon_csv,
         "mip_gaps": list(network_mapping.mip_gaps),
         "statuses": list(network_mapping.statuses),
         "optim_duration": duration / N,     # average optimization duration per time slot, as in simulations.py
+        "time_limit": TIME_LIMIT, "mip_gap": MIP_GAP, "relaxed": RELAXED,
     }
 
 
@@ -248,9 +266,11 @@ def run_eta_campaign(model_name, W_list, eta_list, N, time_stride, offset, price
     scenario = {"model_name": model_name, "N": N, "time_stride": time_stride, "offset": offset, "prices_csv": prices_csv, "carbon_csv": carbon_csv, "homogeneity": homogeneity}
     same_scenario = lambda result: all(result[key] == value for key, value in scenario.items())
     done = {(result["eta"], result["W"]) for result in results if same_scenario(result)}
-    # W by W rather than eta by eta : the cheap models (static, W=1) are done for every eta before the long ones start
-    todo = [(eta, W) for W in W_list for eta in eta_list if (eta, W) not in done]
-    print(f"{len(eta_list) * len(W_list) - len(todo)} of the {len(eta_list) * len(W_list)} runs already in {results_file.name}, {len(todo)} to go")
+    # W by W rather than eta by eta : the cheap models (static, W=1) are done for every eta before the long ones start.
+    # W=-2 at eta=1 only, see BASELINES
+    grid = [(eta, W) for W in W_list for eta in eta_list if W != -2 or eta == 1]
+    todo = [run for run in grid if run not in done]
+    print(f"{len(grid) - len(todo)} of the {len(grid)} runs already in {results_file.name}, {len(todo)} to go")
 
     with open(RESULTS_DIR / f"{results_name}_console.txt", "a") as console:
         for index, (eta, W) in enumerate(todo):
@@ -348,6 +368,7 @@ def plot_tradeoff(results, figname="tradeoff"):
         price-only run (eta=1) is the cheapest end of each curve, the carbon-only run (eta=0) its cleanest end
     """
     eta_list, W_list = sorted_keys(results)
+    W_list = curve_W(W_list)
     styles = W_styles(W_list)
     fig, ax = new_figure(10, 7)
     for W in W_list:
@@ -370,6 +391,7 @@ def plot_tradeoff(results, figname="tradeoff"):
 def plot_bill_emissions_vs_eta(results, figname="bill_emissions_vs_eta"):
     """ two side by side panels instead of a twin axis : the bill and the emissions of every model as a function of eta """
     eta_list, W_list = sorted_keys(results)
+    W_list = curve_W(W_list)
     styles = W_styles(W_list)
     fig, axes = new_figure(14, 5.5, 1, 2)
     for ax, key, ylabel in zip(axes, ("bill_per_k", "emissions_per_k"), (r"Electricity bill (EUR)", r"Emissions (kgCO$_2$eq)")):
@@ -407,6 +429,7 @@ def plot_gain_vs_eta(results, baseline=0, figname="gain_vs_eta"):
 def plot_cost_per_slot(results, prices_csv, key="cost_per_k", ylabel=r"Blended cost at time slot $k$ (EUR eq.)", figname="cost_per_slot"):
     """ the cost per time slot of simulations.plot_cost_per_slot, one panel per eta (the scales differ too much to share an axis) """
     eta_list, W_list = sorted_keys(results)
+    W_list = curve_W(W_list)
     styles = W_styles(W_list)
     ticks = time_ticks(results, prices_csv)
     ncols = 3
@@ -418,9 +441,10 @@ def plot_cost_per_slot(results, prices_csv, key="cost_per_k", ylabel=r"Blended c
             ax.plot(range(len(ticks)), get_result(results, eta, W)[key], linewidth=1.8, label=W_label(W), **styles[W])
         ax.set_title(rf"$\eta={eta:g}$")
         ax.grid(alpha=0.4)
+    step = 2 * DATE_TICK_STEP * max(1, len(ticks) // 24)     # one label every 2 h on 12 h, every 4 h on the whole day
     for ax in axes[:len(eta_list)]:
-        ax.set_xticks(range(len(ticks))[::2 * DATE_TICK_STEP])
-        ax.set_xticklabels(ticks[::2 * DATE_TICK_STEP], rotation=45, ha='right')
+        ax.set_xticks(range(len(ticks))[::step])
+        ax.set_xticklabels(ticks[::step], rotation=45, ha='right')
         ax.tick_params(labelbottom=True)
     for ax in axes[len(eta_list):]:
         ax.axis("off")
@@ -482,13 +506,16 @@ def plot_rho_tradeoff(results_by_model, W=1, figname="tradeoff_rho"):
         the price-only run (eta=1) of the same rho, and every curve starts at (0, 0)
     """
     colors = rho_colors(results_by_model)
+    markers = {"DBMP": 's', "DBMCI": '^'}   # the best fixed placements for the price and for the carbon, as in simulation_bat_rho.plot_batch_tradeoff
     fig, ax = new_figure(10, 7)
     for index, (model_name, results) in enumerate(results_by_model.items()):
         eta_list = sorted_keys(results)[0]
         reference = get_result(results, 1, W)
-        bills = [100 * (sum(get_result(results, eta, W)["bill_per_k"]) / sum(reference["bill_per_k"]) - 1) for eta in eta_list]
-        emissions = [100 * (sum(get_result(results, eta, W)["emissions_per_k"]) / sum(reference["emissions_per_k"]) - 1) for eta in eta_list]
+        relative = lambda result: (100 * (sum(result["bill_per_k"]) / sum(reference["bill_per_k"]) - 1), 100 * (sum(result["emissions_per_k"]) / sum(reference["emissions_per_k"]) - 1))
+        bills, emissions = zip(*[relative(get_result(results, eta, W)) for eta in eta_list])
         ax.plot(bills, emissions, marker='o', markersize=8, linewidth=2, color=colors[model_name], label=rf"$\rho={latex_safe(rho_label(model_name))}$")
+        for label, marker in markers.items():
+            ax.plot(*relative(baseline_result(results, label)), linestyle='none', marker=marker, markersize=11, markerfacecolor='none', markeredgewidth=2, color=colors[model_name])
         if index == 0:     # the eta's written along one single curve, the others follow the same order
             for position, (eta, bill, emission) in enumerate(zip(eta_list, bills, emissions)):
                 ax.annotate(rf"$\eta={eta:g}$", (bill, emission), textcoords="offset points", xytext=(8, 6) if position % 2 == 0 else (8, -22))
@@ -497,7 +524,9 @@ def plot_rho_tradeoff(results_by_model, W=1, figname="tradeoff_rho"):
     ax.set_xlabel(r"Electricity bill vs $\eta=1$ (\%)")
     ax.set_ylabel(r"Emissions vs $\eta=1$ (\%)")
     ax.grid(alpha=0.4)
-    compact_legend(fig, ax.get_legend_handles_labels()[0])
+    handles = ax.get_legend_handles_labels()[0][:len(results_by_model)]
+    handles += [plt.Line2D([], [], linestyle='none', marker=marker, markersize=11, markerfacecolor='none', markeredgewidth=2, color='k', label=label) for label, marker in markers.items()]
+    compact_legend(fig, handles)
     save_figure(fig, figname)
     return fig
 
@@ -540,21 +569,111 @@ def plot_rho_zone_occupancy(results_by_model, W=1, figname="zone_occupancy_rho")
     return fig
 
 
-if __name__ == "__main__":
-    # the individual scenario of simulations.py, W=1 only against the two static baselines (the yearly mean price one, W=-2, has no carbon counterpart)
-    model_name = "nobel-eu-8SFC"
-    W_list = [-1, 0, 1]
-    eta_list = [1, 0.75, 0.5, 0.25, 0]
-    N = 24
-    time_stride = 2
-    offset = 36    # 2025-11-03 09:00 UTC in energy_prices_2025-11-03.csv
-    prices_csv = "energy_prices_2025-11-03.csv"
-    carbon_csv = "individual_data/carbon_intensity_consumption.csv"
+# -------------------------------------------------------------------------------------------------------------------
+# static baselines, price side and carbon side
+# -------------------------------------------------------------------------------------------------------------------
 
-    results = run_eta_campaign(model_name, W_list, eta_list, N, time_stride, offset, prices_csv, carbon_csv, results_name="individual_eta")
+def baseline_result(results, label):
+    W, eta = BASELINES[label]
+    return get_result(results, eta, W)
+
+
+def baseline_runs(results, W=1):
+    """ the static baselines of BASELINES, then W at every eta (decreasing) : {text label: result} """
+    runs = {label: baseline_result(results, label) for label in BASELINES}
+    runs.update({f"W={W} eta={eta:g}": get_result(results, eta, W) for eta in sorted_keys(results)[0]})
+    return runs
+
+
+def baselines_table(results_by_model, W=1):
+    """
+        bill and emissions of every static baseline and of W at every eta, relative to DBMP of the same rho (%), and the
+        emissions reduction against YMCI (%, > 0 = fewer emissions) : the yearly mean emission factor of Europe applied to
+        the energy of the YMP / YMCI placement. One row per (rho, run)
+    """
+    rows = []
+    for model_name, results in results_by_model.items():
+        dbmp, ymci = baseline_result(results, "DBMP"), baseline_result(results, "YMP/YMCI")
+        for label, result in baseline_runs(results, W).items():
+            bill, emissions = sum(result["bill_per_k"]), sum(result["emissions_per_k"])
+            rows.append({"rho": rho_label(model_name), "run": label, "bill (EUR)": bill, "emissions (kgCO2eq)": emissions,
+                         "bill vs DBMP (%)": 100 * (bill / sum(dbmp["bill_per_k"]) - 1),
+                         "emissions vs DBMP (%)": 100 * (emissions / sum(dbmp["emissions_per_k"]) - 1),
+                         "reduction vs YMCI (%)": 100 * (1 - emissions / sum(ymci["emissions_per_k"])),
+                         "migrations": sum(result["migrations"])})
+    return pd.DataFrame(rows).set_index(["rho", "run"])
+
+
+def plot_baselines(results_by_model, W=1, figname="baselines_rho"):
+    """
+        simulation_bat_rho.plot_batch_baselines on the individual day : bill and emissions of every static baseline, price
+        side and carbon side, and of W at every eta (one single hue, darker = more carbon), relative to DBMP of the same rho.
+        One group of bars per rho, two panels rather than a twin axis
+    """
+    table = baselines_table(results_by_model, W)
+    eta_list = sorted_keys(next(iter(results_by_model.values())))[0]
+    series = {label: (BASELINE_COLORS[label], BASELINE_TEX[label]) for label in BASELINE_COLORS}
+    series.update({f"W={W} eta={eta:g}": (color, rf"{W_short_label(W)}, $\eta={eta:g}$") for eta, color in eta_colors(eta_list).items()})
+    rhos = [rho_label(model_name) for model_name in results_by_model]
+    fig, axes = new_figure(16, 6.5, 1, 2)
+    width = 0.84 / len(series)
+    for ax, column, ylabel in zip(axes, ("bill vs DBMP (%)", "emissions vs DBMP (%)"), (r"Electricity bill vs DBMP (\%)", r"Emissions vs DBMP (\%)")):
+        for j, (label, (color, tex)) in enumerate(series.items()):
+            values = [table.loc[(rho, label), column] for rho in rhos]
+            ax.bar(np.arange(len(rhos)) + (j - (len(series) - 1) / 2) * width, values, width=width * 0.92, color=color, label=tex)
+        ax.axhline(0, color='k', linewidth=0.8)
+        ax.set_xticks(range(len(rhos)))
+        ax.set_xticklabels([rf"$\rho={latex_safe(rho)}$" for rho in rhos])
+        ax.set_ylabel(ylabel)
+        ax.grid(axis='y', alpha=0.4)
+    compact_legend(fig, axes[0].get_legend_handles_labels()[0])
+    save_figure(fig, figname)
+    return fig
+
+
+def plot_reduction_vs_ymci(results_by_model, W=1, figname="reduction_vs_ymci_rho"):
+    """
+        simulation_bat_rho.plot_batch_vs_ymci_rho on the individual day : emissions reduction against YMCI as a function of
+        rho, one curve per eta of W (one single hue, darker = more carbon), and the two carbon statics BCI@D and DBMCI dashed
+    """
+    table = baselines_table(results_by_model, W)["reduction vs YMCI (%)"].unstack("run")
+    rhos = [rho_label(model_name) for model_name in results_by_model]
+    eta_list = sorted_keys(next(iter(results_by_model.values())))[0]
+    x = np.arange(len(rhos))
+    fig, ax = new_figure(10, 6.5)
+    for eta, color in eta_colors(eta_list).items():
+        ax.plot(x, table.loc[rhos, f"W={W} eta={eta:g}"].values, marker='o', markersize=8, linewidth=2, color=color, label=rf"{W_short_label(W)}, $\eta={eta:g}$")
+    for label, marker in {"BCI@D": 'v', "DBMCI": '^'}.items():
+        ax.plot(x, table.loc[rhos, label].values, marker=marker, markersize=9, linewidth=1.8, linestyle='--', color=BASELINE_COLORS[label], label=BASELINE_TEX[label])
+    ax.set_xticks(x)
+    ax.set_xticklabels([rf"$\rho={latex_safe(rho)}$" for rho in rhos])
+    ax.set_ylabel(r"Emissions reduction vs YMCI (\%)")
+    ax.grid(alpha=0.4)
+    compact_legend(fig, ax.get_legend_handles_labels()[0])
+    save_figure(fig, figname)
+    return fig
+
+
+if __name__ == "__main__":
+    # the individual day : 2025-06-30, the day of the rho batch with the most spatio-temporal variability of the carbon
+    # intensity, and gains above the mean of the batch without being an outlier (see simulation_eta.ipynb). The whole day,
+    # 48 slots of 30 min from 00:00 UTC, on the price and carbon CSVs of the batch. W=1 against the static baselines of BASELINES.
+    # The previous individual scenario (2025-11-03, 24 slots from 09:00 UTC) is in results/individual_eta.pkl
+    model_name = "nobel-eu-8SFC"
+    W_list = [-2, -1, 0, 1]
+    eta_list = [1, 0.75, 0.5, 0.25, 0]
+    N = 48
+    time_stride = 2
+    offset = 3840  # 2025-06-30 00:00 UTC in energy_prices_batch_rho_sparse.csv
+    prices_csv = "energy_prices_batch_rho_sparse.csv"
+    carbon_csv = "batch_data/carbon_intensity_consumption.csv"
+    results_name = "individual_2025-06-30"
+
+    results = run_eta_campaign(model_name, W_list, eta_list, N, time_stride, offset, prices_csv, carbon_csv, results_name=results_name)
     print(results_table(results).round(3).to_string())
 
     # the same scenario at the four load factors of simulations_bat_rho
     model_names = ["nobel-eu-8SFC", "nobel-eu-18SFC", "nobel-eu-37SFC", "nobel-eu-56SFC"]
-    results_by_model = run_rho_campaign(model_names, W_list, eta_list, N, time_stride, offset, prices_csv, carbon_csv, results_name="individual_eta")
+    results_by_model = run_rho_campaign(model_names, W_list, eta_list, N, time_stride, offset, prices_csv, carbon_csv, results_name=results_name)
     print(rho_summary(results_by_model).round(1).to_string())
+    print(baselines_table(results_by_model).round(2).to_string())

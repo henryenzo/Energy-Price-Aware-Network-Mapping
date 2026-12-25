@@ -1,0 +1,140 @@
+0 of the 16 runs already in individual_2025-06-30.pkl, 16 to go
+[1/16] eta=1, YMP/YMCI ... bill 6.8887 EUR, emissions 17.724 kgCO2eq, 0 migrations, 0.1 s/slot, worst MIP gap 0.00 %
+[2/16] eta=1, BP@D ... bill 5.9390 EUR, emissions 12.803 kgCO2eq, 0 migrations, 0.1 s/slot, worst MIP gap 0.00 %
+[3/16] eta=0.75, BP@D ... bill 5.9120 EUR, emissions 10.130 kgCO2eq, 0 migrations, 0.1 s/slot, worst MIP gap 0.00 %
+[4/16] eta=0.5, BP@D ... bill 5.9120 EUR, emissions 10.130 kgCO2eq, 0 migrations, 0.1 s/slot, worst MIP gap 0.00 %
+[5/16] eta=0.25, BP@D ... bill 5.9120 EUR, emissions 10.130 kgCO2eq, 0 migrations, 0.1 s/slot, worst MIP gap 0.00 %
+[6/16] eta=0, BP@D ... bill 5.9120 EUR, emissions 10.130 kgCO2eq, 0 migrations, 0.1 s/slot, worst MIP gap 0.00 %
+[7/16] eta=1, DBMP ... bill 5.8450 EUR, emissions 15.757 kgCO2eq, 0 migrations, 0.2 s/slot, worst MIP gap 0.00 %
+[8/16] eta=0.75, DBMP ... bill 5.9120 EUR, emissions 10.130 kgCO2eq, 0 migrations, 0.2 s/slot, worst MIP gap 0.00 %
+[9/16] eta=0.5, DBMP ... bill 5.9120 EUR, emissions 10.130 kgCO2eq, 0 migrations, 0.2 s/slot, worst MIP gap 0.00 %
+[10/16] eta=0.25, DBMP ... bill 5.9120 EUR, emissions 10.130 kgCO2eq, 0 migrations, 0.2 s/slot, worst MIP gap 0.00 %
+[11/16] eta=0, DBMP ... bill 5.9120 EUR, emissions 10.130 kgCO2eq, 0 migrations, 0.2 s/slot, worst MIP gap 0.00 %
+[12/16] eta=1, W=1 ... bill 5.5538 EUR, emissions 12.982 kgCO2eq, 510 migrations, 1.2 s/slot, worst MIP gap 0.01 %
+[13/16] eta=0.75, W=1 ... bill 5.5564 EUR, emissions 11.734 kgCO2eq, 192 migrations, 1.2 s/slot, worst MIP gap 0.01 %
+[14/16] eta=0.5, W=1 ... bill 5.6450 EUR, emissions 10.664 kgCO2eq, 112 migrations, 1.1 s/slot, worst MIP gap 0.00 %
+[15/16] eta=0.25, W=1 ... bill 5.8077 EUR, emissions 10.270 kgCO2eq, 48 migrations, 1.2 s/slot, worst MIP gap 0.01 %
+[16/16] eta=0, W=1 ... bill 6.0732 EUR, emissions 10.059 kgCO2eq, 48 migrations, 1.2 s/slot, worst MIP gap 0.00 %
+     eta  W     model  bill (EUR)  emissions (kgCO2eq)  blended cost (EUR eq.)  migrations  worst MIP gap (%)  s per slot  bill vs eta=1 (%)  emissions vs eta=1 (%)
+0   1.00 -2  YMP/YMCI       6.889               17.724                   6.889           0              0.000       0.065              0.000                   0.000
+1   1.00 -1      BP@D       5.939               12.803                   5.939           0              0.000       0.064              0.000                   0.000
+2   1.00  0      DBMP       5.845               15.757                   5.845           0              0.000       0.174              0.000                   0.000
+3   1.00  1       W=1       5.554               12.982                   5.554         510              0.007       1.165              0.000                   0.000
+4   0.75 -1      BP@D       5.912               10.130                   4.941           0              0.000       0.062             -0.454                 -20.874
+5   0.75  0      DBMP       5.912               10.130                   4.941           0              0.000       0.184              1.147                 -35.709
+6   0.75  1       W=1       5.556               11.734                   4.754         192              0.008       1.164              0.047                  -9.613
+7   0.50 -1      BP@D       5.912               10.130                   3.969           0              0.000       0.061             -0.454                 -20.874
+8   0.50  0      DBMP       5.912               10.130                   3.969           0              0.000       0.173              1.147                 -35.709
+9   0.50  1       W=1       5.645               10.664                   3.889         112              0.000       1.140              1.643                 -17.857
+10  0.25 -1      BP@D       5.912               10.130                   2.998           0              0.000       0.069             -0.454                 -20.874
+11  0.25  0      DBMP       5.912               10.130                   2.998           0              0.000       0.172              1.147                 -35.709
+12  0.25  1       W=1       5.808               10.270                   2.992          48              0.006       1.161              4.573                 -20.894
+13  0.00 -1      BP@D       5.912               10.130                   2.026           0              0.000       0.062             -0.454                 -20.874
+14  0.00  0      DBMP       5.912               10.130                   2.026           0              0.000       0.176              1.147                 -35.709
+15  0.00  1       W=1       6.073               10.059                   2.012          48              0.000       1.161              9.353                 -22.516
+----- nobel-eu-8SFC (rho = 11%)
+16 of the 16 runs already in individual_2025-06-30.pkl, 0 to go
+----- nobel-eu-18SFC (rho = 24%)
+0 of the 16 runs already in individual_2025-06-30.pkl, 16 to go
+[1/16] eta=1, YMP/YMCI ... bill 12.9634 EUR, emissions 33.353 kgCO2eq, 0 migrations, 0.1 s/slot, worst MIP gap 0.00 %
+[2/16] eta=1, BP@D ... bill 12.7045 EUR, emissions 26.328 kgCO2eq, 0 migrations, 0.1 s/slot, worst MIP gap 0.00 %
+[3/16] eta=0.75, BP@D ... bill 12.6899 EUR, emissions 20.298 kgCO2eq, 0 migrations, 0.1 s/slot, worst MIP gap 0.00 %
+[4/16] eta=0.5, BP@D ... bill 12.9967 EUR, emissions 19.163 kgCO2eq, 0 migrations, 0.1 s/slot, worst MIP gap 0.00 %
+[5/16] eta=0.25, BP@D ... bill 13.2490 EUR, emissions 17.930 kgCO2eq, 0 migrations, 0.1 s/slot, worst MIP gap 0.00 %
+[6/16] eta=0, BP@D ... bill 13.2490 EUR, emissions 17.930 kgCO2eq, 0 migrations, 0.1 s/slot, worst MIP gap 0.00 %
+[7/16] eta=1, DBMP ... bill 12.5001 EUR, emissions 26.806 kgCO2eq, 0 migrations, 0.4 s/slot, worst MIP gap 0.00 %
+[8/16] eta=0.75, DBMP ... bill 12.5806 EUR, emissions 20.571 kgCO2eq, 0 migrations, 0.4 s/slot, worst MIP gap 0.00 %
+[9/16] eta=0.5, DBMP ... bill 12.9252 EUR, emissions 18.605 kgCO2eq, 0 migrations, 0.4 s/slot, worst MIP gap 0.00 %
+[10/16] eta=0.25, DBMP ... bill 13.2471 EUR, emissions 17.927 kgCO2eq, 0 migrations, 0.4 s/slot, worst MIP gap 0.00 %
+[11/16] eta=0, DBMP ... bill 13.2471 EUR, emissions 17.927 kgCO2eq, 0 migrations, 0.4 s/slot, worst MIP gap 0.00 %
+[12/16] eta=1, W=1 ... bill 11.8729 EUR, emissions 27.843 kgCO2eq, 706 migrations, 2.5 s/slot, worst MIP gap 0.01 %
+[13/16] eta=0.75, W=1 ... bill 11.9107 EUR, emissions 22.714 kgCO2eq, 325 migrations, 2.5 s/slot, worst MIP gap 0.01 %
+[14/16] eta=0.5, W=1 ... bill 12.1360 EUR, emissions 20.400 kgCO2eq, 220 migrations, 2.6 s/slot, worst MIP gap 0.01 %
+[15/16] eta=0.25, W=1 ... bill 12.5910 EUR, emissions 18.625 kgCO2eq, 160 migrations, 2.6 s/slot, worst MIP gap 0.00 %
+[16/16] eta=0, W=1 ... bill 13.2490 EUR, emissions 17.903 kgCO2eq, 12 migrations, 2.7 s/slot, worst MIP gap 0.00 %
+----- nobel-eu-37SFC (rho = 50%)
+0 of the 16 runs already in individual_2025-06-30.pkl, 16 to go
+[1/16] eta=1, YMP/YMCI ... bill 21.5152 EUR, emissions 55.355 kgCO2eq, 0 migrations, 0.3 s/slot, worst MIP gap 0.00 %
+[2/16] eta=1, BP@D ... bill 22.4961 EUR, emissions 53.354 kgCO2eq, 0 migrations, 0.3 s/slot, worst MIP gap 0.00 %
+[3/16] eta=0.75, BP@D ... bill 22.6838 EUR, emissions 39.612 kgCO2eq, 0 migrations, 0.3 s/slot, worst MIP gap 0.00 %
+[4/16] eta=0.5, BP@D ... bill 23.0550 EUR, emissions 34.940 kgCO2eq, 0 migrations, 0.3 s/slot, worst MIP gap 0.00 %
+[5/16] eta=0.25, BP@D ... bill 23.2109 EUR, emissions 34.262 kgCO2eq, 0 migrations, 0.3 s/slot, worst MIP gap 0.00 %
+[6/16] eta=0, BP@D ... bill 23.2128 EUR, emissions 34.265 kgCO2eq, 0 migrations, 0.3 s/slot, worst MIP gap 0.00 %
+[7/16] eta=1, DBMP ... bill 22.1476 EUR, emissions 48.950 kgCO2eq, 0 migrations, 0.8 s/slot, worst MIP gap 0.00 %
+[8/16] eta=0.75, DBMP ... bill 22.5686 EUR, emissions 38.245 kgCO2eq, 0 migrations, 0.8 s/slot, worst MIP gap 0.01 %
+[9/16] eta=0.5, DBMP ... bill 23.0341 EUR, emissions 35.034 kgCO2eq, 0 migrations, 0.8 s/slot, worst MIP gap 0.00 %
+[10/16] eta=0.25, DBMP ... bill 23.2646 EUR, emissions 34.115 kgCO2eq, 0 migrations, 0.8 s/slot, worst MIP gap 0.00 %
+[11/16] eta=0, DBMP ... bill 23.2652 EUR, emissions 34.114 kgCO2eq, 0 migrations, 0.8 s/slot, worst MIP gap 0.00 %
+[12/16] eta=1, W=1 ... bill 21.1946 EUR, emissions 49.277 kgCO2eq, 916 migrations, 5.4 s/slot, worst MIP gap 0.01 %
+[13/16] eta=0.75, W=1 ... bill 21.2138 EUR, emissions 42.120 kgCO2eq, 463 migrations, 5.8 s/slot, worst MIP gap 0.01 %
+[14/16] eta=0.5, W=1 ... bill 21.8549 EUR, emissions 35.958 kgCO2eq, 316 migrations, 5.6 s/slot, worst MIP gap 0.01 %
+[15/16] eta=0.25, W=1 ... bill 22.3899 EUR, emissions 34.083 kgCO2eq, 248 migrations, 5.6 s/slot, worst MIP gap 0.01 %
+[16/16] eta=0, W=1 ... bill 22.8671 EUR, emissions 33.460 kgCO2eq, 194 migrations, 6.1 s/slot, worst MIP gap 0.01 %
+----- nobel-eu-56SFC (rho = 75%)
+0 of the 16 runs already in individual_2025-06-30.pkl, 16 to go
+[1/16] eta=1, YMP/YMCI ... bill 29.2662 EUR, emissions 75.297 kgCO2eq, 0 migrations, 0.4 s/slot, worst MIP gap 0.00 %
+[2/16] eta=1, BP@D ... bill 31.3987 EUR, emissions 70.266 kgCO2eq, 0 migrations, 0.5 s/slot, worst MIP gap 0.00 %
+[3/16] eta=0.75, BP@D ... bill 31.6978 EUR, emissions 60.510 kgCO2eq, 0 migrations, 0.5 s/slot, worst MIP gap 0.00 %
+[4/16] eta=0.5, BP@D ... bill 32.3202 EUR, emissions 55.307 kgCO2eq, 0 migrations, 0.5 s/slot, worst MIP gap 0.00 %
+[5/16] eta=0.25, BP@D ... bill 32.3202 EUR, emissions 55.307 kgCO2eq, 0 migrations, 0.5 s/slot, worst MIP gap 0.00 %
+[6/16] eta=0, BP@D ... bill 32.3202 EUR, emissions 55.307 kgCO2eq, 0 migrations, 0.5 s/slot, worst MIP gap 0.00 %
+[7/16] eta=1, DBMP ... bill 31.2000 EUR, emissions 72.304 kgCO2eq, 0 migrations, 1.2 s/slot, worst MIP gap 0.00 %
+[8/16] eta=0.75, DBMP ... bill 31.6841 EUR, emissions 58.364 kgCO2eq, 0 migrations, 1.2 s/slot, worst MIP gap 0.00 %
+[9/16] eta=0.5, DBMP ... bill 31.8202 EUR, emissions 57.131 kgCO2eq, 0 migrations, 1.2 s/slot, worst MIP gap 0.00 %
+[10/16] eta=0.25, DBMP ... bill 32.3202 EUR, emissions 55.307 kgCO2eq, 0 migrations, 1.2 s/slot, worst MIP gap 0.00 %
+[11/16] eta=0, DBMP ... bill 32.3202 EUR, emissions 55.307 kgCO2eq, 0 migrations, 1.2 s/slot, worst MIP gap 0.00 %
+[12/16] eta=1, W=1 ... bill 30.4222 EUR, emissions 69.910 kgCO2eq, 582 migrations, 8.8 s/slot, worst MIP gap 0.01 %
+[13/16] eta=0.75, W=1 ... bill 30.6089 EUR, emissions 61.476 kgCO2eq, 372 migrations, 10.7 s/slot, worst MIP gap 0.01 %
+[14/16] eta=0.5, W=1 ... bill 31.0132 EUR, emissions 56.652 kgCO2eq, 287 migrations, 9.6 s/slot, worst MIP gap 0.01 %
+[15/16] eta=0.25, W=1 ... bill 31.5438 EUR, emissions 55.046 kgCO2eq, 144 migrations, 8.5 s/slot, worst MIP gap 0.01 %
+[16/16] eta=0, W=1 ... bill 31.8148 EUR, emissions 54.887 kgCO2eq, 112 migrations, 8.7 s/slot, worst MIP gap 0.01 %
+                   11%                                                                    24%                                                                    50%                                                                    75%                                                     
+     bill vs eta=1 (%) emissions vs eta=1 (%) gain over DBMP (%) migrations bill vs eta=1 (%) emissions vs eta=1 (%) gain over DBMP (%) migrations bill vs eta=1 (%) emissions vs eta=1 (%) gain over DBMP (%) migrations bill vs eta=1 (%) emissions vs eta=1 (%) gain over DBMP (%) migrations
+eta                                                                                                                                                                                                                                                                                             
+1.00               0.0                    0.0                5.0        510               0.0                    0.0                5.0        706               0.0                    0.0                4.3        916               0.0                    0.0                2.5        582
+0.75               0.0                   -9.6                3.8        192               0.3                  -18.4                3.8        325               0.1                  -14.5                4.4        463               0.6                  -12.1                2.4        372
+0.50               1.6                  -17.9                2.0        112               2.2                  -26.7                2.6        220               3.1                  -27.0                3.3        316               1.9                  -19.0                2.1        287
+0.25               4.6                  -20.9                0.2         48               6.0                  -33.1                1.0        160               5.6                  -30.8                2.0        248               3.7                  -21.3                1.4        144
+0.00               9.4                  -22.5                0.7         48              11.6                  -35.7                0.1         12               7.9                  -32.1                1.9        194               4.6                  -21.5                0.8        112
+                  bill (EUR)  emissions (kgCO2eq)  bill vs DBMP (%)  emissions vs DBMP (%)  reduction vs YMCI (%)  migrations
+rho run                                                                                                                      
+11% BP@D                5.94                12.80              1.61                 -18.75                  27.76           0
+    BCI@D               5.91                10.13              1.15                 -35.71                  42.84           0
+    DBMP                5.84                15.76              0.00                   0.00                  11.10           0
+    DBMCI               5.91                10.13              1.15                 -35.71                  42.84           0
+    YMP/YMCI            6.89                17.72             17.86                  12.48                   0.00           0
+    W=1 eta=1           5.55                12.98             -4.98                 -17.61                  26.75         510
+    W=1 eta=0.75        5.56                11.73             -4.94                 -25.53                  33.79         192
+    W=1 eta=0.5         5.65                10.66             -3.42                 -32.32                  39.83         112
+    W=1 eta=0.25        5.81                10.27             -0.64                 -34.82                  42.06          48
+    W=1 eta=0           6.07                10.06              3.90                 -36.16                  43.24          48
+24% BP@D               12.70                26.33              1.64                  -1.79                  21.06           0
+    BCI@D              13.25                17.93              5.99                 -33.11                  46.24           0
+    DBMP               12.50                26.81              0.00                   0.00                  19.63           0
+    DBMCI              13.25                17.93              5.98                 -33.12                  46.25           0
+    YMP/YMCI           12.96                33.35              3.71                  24.42                   0.00           0
+    W=1 eta=1          11.87                27.84             -5.02                   3.87                  16.52         706
+    W=1 eta=0.75       11.91                22.71             -4.72                 -15.27                  31.90         325
+    W=1 eta=0.5        12.14                20.40             -2.91                 -23.90                  38.83         220
+    W=1 eta=0.25       12.59                18.62              0.73                 -30.52                  44.16         160
+    W=1 eta=0          13.25                17.90              5.99                 -33.21                  46.32          12
+50% BP@D               22.50                53.35              1.57                   9.00                   3.62           0
+    BCI@D              23.21                34.27              4.81                 -30.00                  38.10           0
+    DBMP               22.15                48.95              0.00                   0.00                  11.57           0
+    DBMCI              23.27                34.11              5.05                 -30.31                  38.37           0
+    YMP/YMCI           21.52                55.36             -2.86                  13.09                   0.00           0
+    W=1 eta=1          21.19                49.28             -4.30                   0.67                  10.98         916
+    W=1 eta=0.75       21.21                42.12             -4.22                 -13.95                  23.91         463
+    W=1 eta=0.5        21.85                35.96             -1.32                 -26.54                  35.04         316
+    W=1 eta=0.25       22.39                34.08              1.09                 -30.37                  38.43         248
+    W=1 eta=0          22.87                33.46              3.25                 -31.64                  39.55         194
+75% BP@D               31.40                70.27              0.64                  -2.82                   6.68           0
+    BCI@D              32.32                55.31              3.59                 -23.51                  26.55           0
+    DBMP               31.20                72.30              0.00                   0.00                   3.98           0
+    DBMCI              32.32                55.31              3.59                 -23.51                  26.55           0
+    YMP/YMCI           29.27                75.30             -6.20                   4.14                   0.00           0
+    W=1 eta=1          30.42                69.91             -2.49                  -3.31                   7.15         582
+    W=1 eta=0.75       30.61                61.48             -1.89                 -14.98                  18.36         372
+    W=1 eta=0.5        31.01                56.65             -0.60                 -21.65                  24.76         287
+    W=1 eta=0.25       31.54                55.05              1.10                 -23.87                  26.89         144
+    W=1 eta=0          31.81                54.89              1.97                 -24.09                  27.11         112

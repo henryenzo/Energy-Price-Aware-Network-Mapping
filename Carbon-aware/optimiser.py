@@ -97,7 +97,7 @@ def json_parser(model_name: str, file_name = "test_models.json") -> dict:
 class NetworkMapping:
 
     def __init__(self, model: dict, W: int = 1, S: int = 1, N: int = 10, time_stride: int =1, offset: int = 0, prices_csv: str = "energy_prices.csv", graphviz_output_dir: str = "plots/graphs", time_limit: float = 60,
-                 eta: float = 1.0, homogeneity: float = HOMOGENEITY, carbon_csv: str = "individual_data/carbon_intensity_consumption.csv"):
+                 eta: float = 1.0, homogeneity: float = HOMOGENEITY, carbon_csv: str = "individual_data/carbon_intensity_consumption.csv", relaxed: bool = False):
         """
             Constructor of the class, takes a dict as input containing the model parameters (physGraph, sfc, availability, requirements etc) and initializes the class attributes accordingly. \n
             The model dict is expected to be imported from the json file using the `json_parser` function. \n
@@ -109,10 +109,15 @@ class NetworkMapping:
             Carbon arguments:\n
             - eta : float in [0, 1] - weight of the price in the blended signal, 1 - eta being the one of the carbon intensity
             - homogeneity : float - EUR per kgCO2eq, see HOMOGENEITY
-            - carbon_csv : str - carbon intensity CSV, relative to the Carbon-aware folder. Its rows must be the very same datetimes as the ones of prices_csv (relative to ROOT/data, as before)
+            - carbon_csv : str - carbon intensity CSV, relative to the Carbon-aware folder. Its rows must be the very same datetimes as the ones of prices_csv (relative to ROOT/data, as before)\n
+            - relaxed : bool - integrality kept on the applied time step (w=0) only, as in ../optim_relaxed.py. The exact model blows up past W=2 or 3 at high load
         """
         self.N = N
         self.W = W # time window of observation for the foresighted model
+        self.relaxed = relaxed
+        # what initial_start needs to build the W=1 model of the same scenario
+        self.init_args = dict(model=model, N=N, time_stride=time_stride, offset=offset, prices_csv=prices_csv, graphviz_output_dir=graphviz_output_dir,
+                              time_limit=time_limit, eta=eta, homogeneity=homogeneity, carbon_csv=carbon_csv)
         self.S = S # time steps to optimize for the foresighted model, we can only set it to one for now, I don't even think a higher value would be useful.
 
         self.static = (W<=0)    # W=0 is the oracle static, W=-1 the myopic one
@@ -249,6 +254,13 @@ class NetworkMapping:
         # departure variables, xi_out_v,i = 1 if VNF v leaves node i, 0 otherwise. They only exist to keep the migration cost linear on the time steps w>=1, the first step w=0 doesn't need them cause the previous placement is a constant
         self.xi_out = self.gpmodel.addMVar((self.W, len(self.virtual_nodes), len(self.physical_nodes)), lb=0, ub=1, vtype=GRB.CONTINUOUS, name="xi_out")
         self.xi_out[0, :, :].UB = 0
+
+        # INTEGER RELAXATION (same as optim_relaxed.py) : every time step of the window except for the first one is relaxed
+        if self.relaxed and self.W > 1:
+            self.phi_node[1:, :, :].VType = GRB.CONTINUOUS
+            self.phi_link[1:, :, :].VType = GRB.CONTINUOUS
+            self.sigma[1:, :].VType = GRB.CONTINUOUS
+            self.xi[1:, :, :].VType = GRB.CONTINUOUS
         self.gpmodel.update()    # needed because we modified attributes of the variables and not only added them
 
     def generate_mapping_constraints(self):
@@ -280,6 +292,8 @@ class NetworkMapping:
                 for v in range(len(self.virtual_nodes)):
                     self.gpmodel.addConstr(self.sigma[k, i_index] >= self.phi_node[k, v, i_index])
                 self.gpmodel.addConstr(self.sigma[k, i_index] <= gp.quicksum(self.phi_node[k, v, i_index] for v in range(len(self.virtual_nodes)))) # needed when the price is negative : otherwise switching empty servers on would earn money
+                if self.relaxed:
+                    self.gpmodel.addConstr(self.sigma[k, i_index] >= gp.quicksum(self.phi_node[k, v, i_index] * self.computing_requirements[self.virtual_nodes[v]] for v in range(len(self.virtual_nodes))) / self.computing_availability[self.physical_nodes[i_index]]) # from optim_relaxed : valid for a binary placement, and it stops a fractionally filled node from paying only a fraction of its idle power on the relaxed time steps
 
     def generate_availability_constraints(self):
         
@@ -659,16 +673,31 @@ class NetworkMapping:
         """
             Warm start the model with the previous mapping of the VNFs to physical servers and logical links to physical links. \n
             This method is useful to speed up the optimization process, especially for the foresighted model where we have a time window W of observation and we want to optimize for S time steps. \n
-            The warm start is done by setting the initial values of the mapping variables to the previous values, and setting the initial values of the migration variables to 0 (no migration at the beginning).
+            The start is the placement applied at the previous slot (w=0 of the previous window), kept on the whole window with
+            no migration at all : the constraints don't depend on time, so it is always feasible and Gurobi has an incumbent
+            from the very start, instead of hoping for its heuristics (which stalled at the root node on the large windows)
         """
-        return # no warm start on this model for now, we'll see about it
-        if self.prev_phi_node.size > 0:
-            self.phi_node.Start = self.prev_phi_node
-        if self.prev_phi_link.size > 0:
-            self.phi_link.Start = self.prev_phi_link
-        if self.prev_sigma.size > 0:
-            self.sigma.Start = self.prev_sigma
-    
+        if self.prev_phi_node.size == 0:
+            return
+        self.phi_node.Start = np.broadcast_to(np.rint(self.prev_phi_node[0]), self.phi_node.shape)
+        self.phi_link.Start = np.broadcast_to(np.rint(self.prev_phi_link[0]), self.phi_link.shape)
+        self.sigma.Start = np.broadcast_to(np.rint(self.prev_sigma[0]), self.sigma.shape)
+        self.xi.Start = np.zeros(self.xi.shape)
+        self.xi_out.Start = np.zeros(self.xi_out.shape)
+
+    def initial_start(self):
+        """
+            The first slot (k=0) has no previous placement to warm start from, and at rho = 75 % Gurobi's own heuristics left
+            gaps of 12 to 35 % on it after 300 s, a bad start that the whole lifecycle then inherits. The W=1 model of the
+            same slot is solved to optimality in seconds : its placement, kept on the whole window, is the start of k=0
+        """
+        first = NetworkMapping(W=1, S=self.S, **self.init_args)
+        first.compute_model()
+        first.optimize()
+        self.prev_phi_node, self.prev_phi_link, self.prev_sigma = first.phi_node.X.copy(), first.phi_link.X.copy(), first.sigma.X.copy()
+        self.warm_start()
+        self.prev_phi_node, self.prev_phi_link, self.prev_sigma = np.array([]), np.array([]), np.array([])   # k=0 has no previous placement for the costs and constraints
+
     def compute_model(self):
         """
             Computes the model by generating the mapping variables, the mapping constraints, the availability constraints, the access nodes constraints and the objective function. \n
@@ -749,6 +778,8 @@ class NetworkMapping:
         # first iteration (k=0)
         self.gpmodel.Params.OutputFlag = int(self.verbose)
         self.compute_model()
+        if self.W > 1:
+            self.initial_start()
         self.optimize()
         self.plot_graph(graph_name=f"physical_graph_k{self.k:02d}")
         cost_k = self.effective_cost_at_k()
@@ -762,6 +793,7 @@ class NetworkMapping:
             print(f"\n\nTime slot k={k} : ")
             print(f"Hyperparameters : W={self.W}, S={self.S}, N={self.N}")
             self.update_model()
+            self.warm_start()
             self.optimize()
             self.plot_graph(graph_name=f"physical_graph_k{self.k:02d}")
             cost_k = self.effective_cost_at_k()
