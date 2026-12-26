@@ -1,5 +1,6 @@
 """
-    The individual scenario of simulation.py for the windows W = 2, 3, 4 against W = 1 and the two static baselines : same
+    The individual scenario of simulation.py for the windows W = 2, 3, 4 against W = 1 and the static baseline DBM (DBMP at
+    eta=1, DBMCI at eta=0) : same
     model, same day and same four load factors rho, for eta in {1, 0.5, 0} only. The figures and tables are made to be
     called from simulation_W.ipynb, and are also saved as SVG in figures/simulation_W/.
 
@@ -25,10 +26,10 @@ import simulation
 from optimiser import json_parser, P_IDLE, P_MAX, FIX_MIGRATION_ENERGY, MIGRATION_DURATION
 from simulation import (RESULTS_DIR, MODEL_FILE, run_rho_campaign, rho_summary, results_table, rho_of, rho_label, rho_colors,
                         get_result, sorted_keys, latex_safe, new_figure, compact_legend, save_figure, time_ticks, W_label,
-                        W_short_label, W_text_label, W_styles, DATE_TICK_STEP)
+                        W_short_label, W_text_label, W_styles, DATE_TICK_STEP, static_name, mark_static_ends, static_handles, baseline_result, STATIC_MARKERS)
 
 MODEL_NAMES = ["nobel-eu-8SFC", "nobel-eu-18SFC", "nobel-eu-37SFC", "nobel-eu-56SFC"]
-W_LIST = [-1, 0, 1, 2, 3, 4]    # in the order of the figures : the two static baselines, then the windows in increasing order
+W_LIST = [0, 1, 2, 3, 4]    # in the order of the figures : the static baseline, then the windows in increasing order
 ETA_LIST = [1, 0.5, 0]
 SUBDIR = "simulation_W"
 
@@ -96,13 +97,13 @@ def change_vs_W1_table(results_by_model, metric):
 
 def static_vs_dynamic_table(results_by_model, metric):
     """
-        what the dynamic placement brings (W = 1 against DBMP) next to what a longer window adds on top of it (the best and
+        what the dynamic placement brings (W = 1 against DBM) next to what a longer window adds on top of it (the best and
         the worst of W = 2..4 against W = 1), in %
     """
     df = metric_table(results_by_model, metric)
     windows = change_vs_W1_table(results_by_model, metric)
     return pd.DataFrame({
-        "W=1 vs DBMP (%)": 100 * (df["W=1"] / df["DBMP"] - 1),
+        "W=1 vs DBM (%)": 100 * (df["W=1"] / df["DBM"] - 1),
         "best W=2..4 vs W=1 (%)": windows.min(axis=1),
         "worst W=2..4 vs W=1 (%)": windows.max(axis=1),
     })
@@ -124,12 +125,12 @@ def convergence_table(results_by_model):
 # figures
 # -------------------------------------------------------------------------------------------------------------------
 
-def shade_static(ax):
-    """ gray band behind the two static baselines (the first two ticks), the dynamic models come after it """
-    ax.axvspan(-0.5, 1.5, color='0.92', zorder=0)
+def shade_static(ax, eta):
+    """ gray band behind the static baselines (the first ticks), the dynamic models come after it. The static is named after the eta of the panel : DBMP, DBM or DBMCI """
+    ax.axvspan(-0.5, sum(W <= 0 for W in W_LIST) - 0.5, color='0.92', zorder=0)
     ax.set_xlim(-0.5, len(W_LIST) - 0.5)
     ax.set_xticks(range(len(W_LIST)))
-    ax.set_xticklabels([W_short_label(W) for W in W_LIST], rotation=30, ha='right')
+    ax.set_xticklabels([static_name(eta) if W == 0 else W_short_label(W) for W in W_LIST], rotation=30, ha='right')
 
 
 def plot_metric_vs_W(results_by_model, metric, ylabel, figname, relative_to=None, sharey=True):
@@ -146,7 +147,7 @@ def plot_metric_vs_W(results_by_model, metric, ylabel, figname, relative_to=None
             if relative_to is not None:
                 values = 100 * (values / function(get_result(results, eta, relative_to)) - 1)
             ax.plot(range(len(W_LIST)), values, marker='o', markersize=7, linewidth=2, color=colors[model_name], label=rf"$\rho={latex_safe(rho_label(model_name))}$")
-        shade_static(ax)
+        shade_static(ax, eta)
         ax.set_title(rf"$\eta={eta:g}$")
         ax.grid(alpha=0.4)
         if relative_to is not None:
@@ -161,9 +162,9 @@ def plot_carbon_intensity_vs_W(results_by_model, figname="W_carbon_intensity"):
     return plot_metric_vs_W(results_by_model, "carbon intensity", "Carbon intensity\n" r"(gCO$_2$eq/kWh)", figname)
 
 
-def plot_gain_over_DBMP_vs_W(results_by_model, figname="W_gain_over_DBMP"):
-    """ the objective of the optimizer (the blended cost) relative to DBMP : negative = saving """
-    return plot_metric_vs_W(results_by_model, "blended cost", r"Blended cost vs DBMP (\%)", figname, relative_to=0)
+def plot_gain_over_DBM_vs_W(results_by_model, figname="W_gain_over_DBM"):
+    """ the objective of the optimizer (the blended cost) relative to the static of the same eta (DBMP at eta=1, DBMCI at eta=0) : negative = saving """
+    return plot_metric_vs_W(results_by_model, "blended cost", r"Blended cost vs DBM (\%)", figname, relative_to=0)
 
 
 def plot_change_vs_W1(results_by_model, metric="blended cost", ylabel=r"Blended cost vs $W=1$ (\%)", figname="W_change_vs_W1"):
@@ -198,17 +199,19 @@ def plot_W_tradeoff(results_by_model, figname="W_tradeoff"):
             points = [get_result(results, eta, W) for eta in ETA_LIST]
             ax.plot([sum(result["bill_per_k"]) for result in points], [sum(result["emissions_per_k"]) for result in points],
                     marker='o', markersize=6, linewidth=1.8, label=W_label(W), **styles[W])
+        total = lambda result: (sum(result["bill_per_k"]), sum(result["emissions_per_k"]))
+        mark_static_ends(ax, {label: total(baseline_result(results, label)) for label in STATIC_MARKERS}, styles[0]["color"], size=11)
         ax.set_title(rf"$\rho={latex_safe(rho_label(model_name))}$")
         ax.set_xlabel(r"Electricity bill (EUR)")
         ax.grid(alpha=0.4)
     axes[0].set_ylabel(r"Emissions (kgCO$_2$eq)")
-    compact_legend(fig, axes[0].get_legend_handles_labels()[0])
+    compact_legend(fig, axes[0].get_legend_handles_labels()[0] + static_handles(styles[0]["color"]))
     save_figure(fig, figname, SUBDIR)
     return fig
 
 
 def plot_emissions_per_slot(results, prices_csv, figname="W_emissions_per_slot"):
-    """ emissions slot by slot of DBMP and of every window, one panel per eta : the windows follow the same trajectory """
+    """ emissions slot by slot of DBM (DBMP at eta=1, DBMCI at eta=0) and of every window, one panel per eta : the windows follow the same trajectory """
     models = [W for W in W_LIST if W >= 0]
     styles = W_styles(W_LIST)
     ticks = time_ticks(results, prices_csv)
@@ -218,7 +221,7 @@ def plot_emissions_per_slot(results, prices_csv, figname="W_emissions_per_slot")
             ax.plot(range(len(ticks)), get_result(results, eta, W)["emissions_per_k"], linewidth=1.8, label=W_label(W), **styles[W])
         ax.set_xticks(range(len(ticks))[::2 * DATE_TICK_STEP])
         ax.set_xticklabels(ticks[::2 * DATE_TICK_STEP], rotation=45, ha='right')
-        ax.set_title(rf"$\eta={eta:g}$")
+        ax.set_title(rf"$\eta={eta:g}$" + (f" (DBM = {static_name(eta)})" if eta in (0, 1) else ""))
         ax.set_xlabel(r"Time (UTC)")
         ax.grid(alpha=0.4)
     axes[0].set_ylabel("Emissions per slot\n" r"(kgCO$_2$eq)")
@@ -245,6 +248,6 @@ if __name__ == "__main__":
     for model_name, results in results_by_model.items():
         print(f"\n----- {model_name}")
         print(results_table(results).round(3).to_string())
-    for W in W_LIST[2:]:
+    for W in [W for W in W_LIST if W >= 2]:
         print(f"\n----- W={W}")
         print(rho_summary(results_by_model, W=W).round(1).to_string())

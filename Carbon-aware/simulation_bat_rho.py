@@ -2,7 +2,7 @@
     Carbon-aware twin of simulations_bat_rho.py : the same (load factor, date) grid -- the four rho models of load_models.json,
     every 9th day of 2025 from 09:00 UTC for 24 slots of 30 min -- run for every eta of the blended signal
     eta * price + (1 - eta) * carbon_intensity * homogeneity with W=1, against the static baselines of the price batch
-    (BP@D, DBMP, YMP) and their carbon twins (BCI@D, DBMCI, YMCI), see RUNS.
+    (DBMP, YMP) and their carbon twins (DBMCI, YMCI), see RUNS.
 
     The prices are the ones of simulations_bat_rho (data/energy_prices_batch_rho_sparse.csv), read as they are. The carbon
     intensities of the same days are fetched from Electricity Maps into batch_data/, at the native resolution of the prices
@@ -29,6 +29,7 @@ import requests
 from optimiser import ROOT, HOMOGENEITY, CARBON_ZONE_OVERRIDE, json_parser
 from fetch_carbon_data import ZONES, get_api_key, fetch_range, scalar_series, save_csv
 from simulation import (HERE, MODEL_FILE, RESULTS_DIR, run_case, read_csv, rho_of, rho_label, rho_colors, W_short_label, zone_colors, stack_zone_shares, eta_colors,
+                        eta_ticklabels, mark_static_ends, static_handles, STATIC_MARKERS, BASELINE_COLORS,
                         new_figure, compact_legend, latex_safe, save_figure)
 
 
@@ -36,13 +37,13 @@ from simulation import (HERE, MODEL_FILE, RESULTS_DIR, run_case, read_csv, rho_o
 MODEL_NAMES = ["nobel-eu-8SFC", "nobel-eu-18SFC", "nobel-eu-37SFC", "nobel-eu-56SFC"]   # the models simulations_bat_rho generated for RHO_LIST = [0.11, 0.25, 0.50, 0.75]
 ETA_LIST = [1, 0.75, 0.5, 0.25, 0]
 # the (W, eta) runs of every scenario. The static baselines of the price batch and their carbon twins are the static runs
-# at eta=1 and eta=0 : BP@D / BCI@D (best price / carbon intensity at deployment, W=-1), DBMP / DBMCI (daily best mean
+# at eta=1 and eta=0 : DBMP / DBMCI (daily best mean
 # price / carbon intensity, W=0) and YMP / YMCI (yearly mean, W=-2 : one single run, its uniform signal makes the placement
 # independent of eta). W=0 also runs at the intermediate eta's : the best static placement for the blended signal, the
 # reference the gain of W=1 is measured against at that eta. The myopic static at the intermediate eta's is not run
-STATIC_RUNS = [(-1, 1), (-1, 0), (-2, 1)] + [(0, eta) for eta in ETA_LIST]
+STATIC_RUNS = [(-2, 1)] + [(0, eta) for eta in ETA_LIST]
 RUNS = STATIC_RUNS + [(1, eta) for eta in ETA_LIST]
-STATIC_LABELS = {(-1, 1): "BP@D", (-1, 0): "BCI@D", (0, 1): "DBMP", (0, 0): "DBMCI", (-2, 1): "YMP/YMCI"}
+STATIC_LABELS = {(0, 1): "DBMP", (0, 0): "DBMCI", (-2, 1): "YMP/YMCI"}
 N = 24            # duration of every lifecycle, in time slots (12h)
 HOUR = 9          # starting hour of every lifecycle, UTC
 TIME_STRIDE = 2   # 2 * 15 minutes = 1 time slot per half hour
@@ -267,14 +268,14 @@ def plot_batch_tradeoff(results, W=1, figname="batch_tradeoff_rho"):
     """
         simulation.plot_rho_tradeoff averaged over the days : mean bill and emissions of W relative to its price-only run of
         the same day. The two oracle statics, DBMP and DBMCI, are added as the ends any eta should be compared to : the best
-        fixed placement for the price and for the carbon. BP@D and BCI@D are dominated by them by construction, and YMP / YMCI
+        fixed placement for the price and for the carbon. YMP / YMCI
         is an accounting convention (flat tariff, yearly emission factor) rather than a physical outcome, so they stay out
     """
     df = versus_reference(results)
     model_names = list(dict.fromkeys(df.sort_values("rho")["model_name"]))
     colors = rho_colors(model_names)
     columns = ["bill vs ref (%)", "emissions vs ref (%)"]
-    markers = {"DBMP": 's', "DBMCI": '^'}
+    markers = STATIC_MARKERS
     fig, ax = new_figure(10, 7)
     for index, model_name in enumerate(model_names):
         runs = df[df["model_name"] == model_name]
@@ -299,7 +300,7 @@ def plot_batch_tradeoff(results, W=1, figname="batch_tradeoff_rho"):
 
 
 # the runs of the baselines figure, in the fixed order of the categorical slots of the reference palette (validated on neighbours)
-BASELINE_SERIES = {"BP@D": "#2a78d6", "YMP/YMCI": "#eb6834", "BCI@D": "#1baf7a", "DBMCI": "#eda100", "W=1 eta=1": "#e87ba4", "W=1 eta=0.5": "#008300"}
+BASELINE_SERIES = {"YMP/YMCI": "#eb6834", "DBMCI": "#eda100", "W=1 eta=1": "#e87ba4", "W=1 eta=0.5": "#008300"}
 
 
 def baselines_table(results):
@@ -317,7 +318,7 @@ def plot_batch_baselines(results, figname="batch_baselines_rho"):
     """
     df = versus_reference(results, reference=(0, 1))
     model_names = list(dict.fromkeys(df.sort_values("rho")["model_name"]))
-    tex = {"BP@D": r"BP@D", "YMP/YMCI": r"YMP / YMCI", "BCI@D": r"BCI@D", "DBMCI": r"DBMCI", "W=1 eta=1": r"$W=1$, $\eta=1$", "W=1 eta=0.5": r"$W=1$, $\eta=0.5$"}
+    tex = {"YMP/YMCI": r"YMP / YMCI", "DBMCI": r"DBMCI", "W=1 eta=1": r"$W=1$, $\eta=1$", "W=1 eta=0.5": r"$W=1$, $\eta=0.5$"}
     fig, axes = new_figure(16, 6, 1, 2)
     width = 0.8 / len(BASELINE_SERIES)
     for ax, column, ylabel in zip(axes, ("bill vs ref (%)", "emissions vs ref (%)"), (r"Electricity bill vs DBMP (\%)", r"Emissions vs DBMP (\%)")):
@@ -334,8 +335,11 @@ def plot_batch_baselines(results, figname="batch_baselines_rho"):
     return fig
 
 
-def plot_batch_box(results, column, ylabel, figname, W=1):
-    """ distribution over the days of one column of relative_frame for W, one box per (eta, rho) : median line, mean diamond, whiskers at 1.5 IQR, outliers hidden """
+def plot_batch_box(results, column, ylabel, figname, W=1, static_ticks=False):
+    """
+        distribution over the days of one column of relative_frame for W, one box per (eta, rho) : median line, mean diamond,
+        whiskers at 1.5 IQR, outliers hidden. static_ticks : the name of the static at eta=1 and eta=0 under the tick (DBMP, DBMCI)
+    """
     rel = relative_frame(results, W)
     model_names = list(dict.fromkeys(rel.sort_values("rho")["model_name"]))
     eta_list = sorted(rel["eta"].unique(), reverse=True)
@@ -351,7 +355,7 @@ def plot_batch_box(results, column, ylabel, figname, W=1):
         ax.plot(positions, [series.mean() for series in data], linestyle='none', marker='D', markersize=6, color='w', markeredgecolor='k')   # the mean, the box line being the median
     ax.axhline(0, color='k', linewidth=0.8)
     ax.set_xticks(range(len(eta_list)))
-    ax.set_xticklabels([rf"$\eta={eta:g}$" for eta in eta_list])
+    ax.set_xticklabels(eta_ticklabels(eta_list, static=static_ticks))
     ax.set_ylabel(ylabel)
     ax.grid(axis='y', alpha=0.4)
     compact_legend(fig, [Patch(facecolor=colors[model_name], label=rf"$\rho={latex_safe(rho_label(model_name))}$") for model_name in model_names])
@@ -359,64 +363,69 @@ def plot_batch_box(results, column, ylabel, figname, W=1):
     return fig
 
 
-def reduction_vs_ymci(results, W=1):
+YEARLY = {"bill": ("YMP", r"Bill reduction vs YMP (\%)"), "emissions": ("YMCI", r"Emissions reduction vs YMCI (\%)")}   # quantity -> its yearly mean reference
+
+
+def reduction_vs_yearly(results, W=1, quantity="emissions"):
     """
-        emissions reduction (%, > 0 = fewer emissions) of DBMCI and of W at every eta against YMCI of the same rho and day,
-        i.e. against the emissions of a placement accounted with the yearly mean carbon intensity of Europe.\n
+        bill (or emissions) reduction (%, > 0 = less) of DBMP, DBMCI and of W at every eta against YMP / YMCI of the same rho
+        and day, i.e. against a placement accounted with the yearly mean price (or carbon intensity) of Europe.\n
         Returns: (means, stds), one row per rho, one column per run
     """
     df = versus_reference(results, reference=(-2, 1))
-    df["reduction"] = -df["emissions vs ref (%)"]
+    df["reduction"] = -df[f"{quantity} vs ref (%)"]
     eta_list = sorted(df.loc[df["W"] == W, "eta"].unique(), reverse=True)
-    columns = ["DBMCI"] + [run_label(W, eta) for eta in eta_list]
+    columns = list(STATIC_MARKERS) + [run_label(W, eta) for eta in eta_list]
     df = df[df["label"].isin(columns)].sort_values("rho")
     grouped = df.groupby(["rho_label", "label"], sort=False)["reduction"]
     return grouped.mean().unstack("label")[columns], grouped.std().unstack("label")[columns]
 
 
-def plot_batch_vs_ymci(results, W=1, figname="batch_reduction_vs_ymci"):
+def plot_batch_vs_yearly(results, W=1, figname="batch_reduction_vs_ymp_ymci"):
     """
-        emissions reduction against YMCI as a function of eta, one colour per rho : W in solid lines with markers, DBMCI
-        (independent of eta) as a dashed horizontal line of the same colour. Means over the days
+        bill reduction against YMP and emissions reduction against YMCI as a function of eta, one colour per rho : W in solid
+        lines, DBMP (hollow square) at the price-only end and DBMCI (hollow triangle) at the carbon-only end, in the colour of
+        their rho. Means over the days, two panels rather than a twin axis
     """
-    means, _ = reduction_vs_ymci(results, W)
     model_names = sorted({result["model_name"] for result in results}, key=rho_of)
     colors = rho_colors(model_names)
-    dynamic = [column for column in means.columns if column != "DBMCI"]
-    eta_list = [float(column.split("=")[-1]) for column in dynamic]
-    fig, ax = new_figure(10, 6.5)
-    for model_name in model_names:
-        row = means.loc[rho_label(model_name)]
-        ax.plot(eta_list, row[dynamic].values, marker='o', markersize=8, linewidth=2, color=colors[model_name], label=rf"$\rho={latex_safe(rho_label(model_name))}$")
-        ax.axhline(row["DBMCI"], color=colors[model_name], linestyle='--', linewidth=1.5)
-    ax.set_xticks(eta_list)
-    ax.invert_xaxis()     # from the price-only run to the carbon-only one, as on every other figure
-    ax.set_xlabel(r"$\eta$ (weight of the price)")
-    ax.set_ylabel(r"Emissions reduction vs YMCI (\%)")
-    ax.grid(alpha=0.4)
-    handles = ax.get_legend_handles_labels()[0]
-    handles += [plt.Line2D([], [], color='k', linewidth=2, marker='o', label=rf"{W_short_label(W)}"), plt.Line2D([], [], color='k', linestyle='--', linewidth=1.5, label="DBMCI")]
-    compact_legend(fig, handles)
+    fig, axes = new_figure(16, 7.5, 1, 2, sharex=True)
+    for ax, quantity in zip(axes, YEARLY):
+        means, _ = reduction_vs_yearly(results, W, quantity)
+        dynamic = [column for column in means.columns if column not in STATIC_MARKERS]
+        eta_list = [float(column.split("=")[-1]) for column in dynamic]
+        for model_name in model_names:
+            row = means.loc[rho_label(model_name)]
+            ax.plot(eta_list, row[dynamic].values, marker='o', markersize=8, linewidth=2, color=colors[model_name], label=rf"$\rho={latex_safe(rho_label(model_name))}$")
+            mark_static_ends(ax, {"DBMP": (1, row["DBMP"]), "DBMCI": (0, row["DBMCI"])}, colors[model_name], size=11)
+        ax.set_xticks(eta_list)
+        ax.set_xlabel(r"$\eta$ (weight of the price)")
+        ax.set_ylabel(YEARLY[quantity][1])
+        ax.grid(alpha=0.4)
+    axes[0].invert_xaxis()     # from the price-only run to the carbon-only one, as on every other figure (shared x)
+    compact_legend(fig, axes[0].get_legend_handles_labels()[0] + static_handles())
     save_figure(fig, figname, "batch")
     return fig
 
 
-def plot_batch_vs_ymci_rho(results, W=1, figname="batch_reduction_vs_ymci_rho"):
-    """ plot_batch_vs_ymci the other way round : rho on the x axis, one curve per eta of W (one single hue, darker = more carbon) and DBMCI dashed """
-    means, _ = reduction_vs_ymci(results, W)
-    dynamic = [column for column in means.columns if column != "DBMCI"]
-    colors = eta_colors([float(column.split("=")[-1]) for column in dynamic])
-    x = np.arange(len(means.index))
-    fig, ax = new_figure(10, 6.5)
-    for column in dynamic:
-        eta = float(column.split("=")[-1])
-        ax.plot(x, means[column].values, marker='o', markersize=8, linewidth=2, color=colors[eta], label=rf"{W_short_label(W)}, $\eta={eta:g}$")
-    ax.plot(x, means["DBMCI"].values, marker='^', markersize=9, linewidth=1.8, linestyle='--', color='0.3', label="DBMCI")
-    ax.set_xticks(x)
-    ax.set_xticklabels([rf"$\rho={latex_safe(label)}$" for label in means.index])
-    ax.set_ylabel(r"Emissions reduction vs YMCI (\%)")
-    ax.grid(alpha=0.4)
-    compact_legend(fig, ax.get_legend_handles_labels()[0])
+def plot_batch_vs_yearly_rho(results, W=1, figname="batch_reduction_vs_ymp_ymci_rho"):
+    """ plot_batch_vs_yearly the other way round : rho on the x axis, one curve per eta of W (one single hue, darker = more carbon), DBMP and DBMCI dashed """
+    fig, axes = new_figure(16, 7.5, 1, 2)
+    for ax, quantity in zip(axes, YEARLY):
+        means, _ = reduction_vs_yearly(results, W, quantity)
+        dynamic = [column for column in means.columns if column not in STATIC_MARKERS]
+        colors = eta_colors([float(column.split("=")[-1]) for column in dynamic])
+        x = np.arange(len(means.index))
+        for column in dynamic:
+            eta = float(column.split("=")[-1])
+            ax.plot(x, means[column].values, marker='o', markersize=8, linewidth=2, color=colors[eta], label=rf"{W_short_label(W)}, $\eta={eta:g}$")
+        for label, marker in STATIC_MARKERS.items():
+            ax.plot(x, means[label].values, marker=marker, markersize=9, linewidth=1.8, linestyle='--', color=BASELINE_COLORS[label], label=label)
+        ax.set_xticks(x)
+        ax.set_xticklabels([rf"$\rho={latex_safe(label)}$" for label in means.index])
+        ax.set_ylabel(YEARLY[quantity][1])
+        ax.grid(alpha=0.4)
+    compact_legend(fig, axes[0].get_legend_handles_labels()[0])
     save_figure(fig, figname, "batch")
     return fig
 
@@ -427,7 +436,7 @@ def plot_batch_gain(results, W=1, figname="batch_gain_rho"):
         static reference changes with eta on purpose : it is the best fixed placement for the very objective W minimizes,
         DBMP at eta=1 (the reference of the price batch) and DBMCI at eta=0
     """
-    return plot_batch_box(results, GAIN, rf"Gain of {W_short_label(W)} over DBM (\%)", figname, W)
+    return plot_batch_box(results, GAIN, rf"Gain of {W_short_label(W)} over DBM (\%)", figname, W, static_ticks=True)
 
 
 def plot_batch_vs_date(results, eta=0.5, W=1, figname=None):
